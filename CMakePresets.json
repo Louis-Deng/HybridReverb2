@@ -1,0 +1,53 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}"
+    },
+    {
+      "name": "au-debug",
+      "displayName": "AU Debug (default on macOS)",
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" },
+      "cacheVariables": { "HYBRIDREVERB2_FORMATS": "AU", "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "au-release",
+      "inherits": "au-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "vst3-debug",
+      "inherits": "base",
+      "cacheVariables": { "HYBRIDREVERB2_FORMATS": "VST3", "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "vst3-release",
+      "inherits": "vst3-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "au-debug", "configurePreset": "au-debug" },
+    { "name": "au-release", "configurePreset": "au-release" },
+    { "name": "vst3-debug", "configurePreset": "vst3-debug" },
+    { "name": "vst3-release", "configurePreset": "vst3-release" }
+  ],
+  "testPresets": [
+    {
+      "name": "au-debug",
+      "configurePreset": "au-debug",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    },
+    {
+      "name": "vst3-debug",
+      "configurePreset": "vst3-debug",
+      "output": { "outputOnFailure": true },
+      "execution": { "noTestsAction": "error" }
+    }
+  ]
+}

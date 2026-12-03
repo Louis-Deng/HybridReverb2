@@ -1,0 +1,64 @@
+name: Build Audio Unit
+
+on:
+  push:
+    branches:
+      - codex/au-cloud-build
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: Audio Unit build preset
+        type: choice
+        options:
+          - au-debug
+          - au-release
+        default: au-debug
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      AU_PRESET: ${{ inputs.preset || 'au-debug' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up build tools and JUCE
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          bash scripts/update-juce.sh
+
+      - name: Build AU with CMake
+        run: |
+          cmake --preset "$AU_PRESET" '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+          cmake --build --preset "$AU_PRESET" --parallel 3
+
+      - name: Verify and sign the AU component
+        run: |
+          case "$AU_PRESET" in
+            au-debug) config=Debug ;;
+            au-release) config=Release ;;
+          esac
+          bundle="build/$AU_PRESET/hybridrevjo_artefacts/$config/AU/hybridrevjo.component"
+          lipo -verify_arch arm64 x86_64 "$bundle/Contents/MacOS/hybridrevjo"
+          codesign --force --sign - "$bundle"
+          codesign --verify --strict "$bundle"
+          printf 'AU_BUNDLE=%s\n' "$bundle" >> "$GITHUB_ENV"
+
+      - name: Test AU Debug
+        if: env.AU_PRESET == 'au-debug'
+        run: ctest --preset au-debug
+
+      - name: Package the component
+        run: ditto -c -k --keepParent "$AU_BUNDLE" "HybridReverb2-${AU_PRESET}-macOS.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HybridReverb2-${{ env.AU_PRESET }}-macOS
+          path: HybridReverb2-${{ env.AU_PRESET }}-macOS.zip
+          if-no-files-found: error
