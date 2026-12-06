@@ -64,7 +64,19 @@ jobs:
         if: env.AU_PRESET == 'au-debug'
         run: |
           ctest --preset au-debug
-          cmake --install "build/$AU_PRESET" --component AudioUnit --prefix "$HOME/Library/Audio/Plug-Ins/Components"
+          components="$HOME/Library/Audio/Plug-Ins/Components"
+          cmake --install "build/$AU_PRESET" --component AudioUnit --prefix "$components"
+          installed="$components/hybridrevjo.component"
+          codesign --verify --strict "$installed"
+          plutil -extract AudioComponents json -o - "$installed/Contents/Info.plist"
+          killall AudioComponentRegistrar 2>/dev/null || true
+          for attempt in {1..10}; do
+            auval -a > "$RUNNER_TEMP/audio-components.txt"
+            if grep -Eq '^[[:space:]]*aufx[[:space:]]+Hrb2[[:space:]]+LDSP[[:space:]]' "$RUNNER_TEMP/audio-components.txt"; then
+              break
+            fi
+            sleep 2
+          done
           auval -v aufx Hrb2 LDSP
 
       - name: Smoke-test Standalone startup
