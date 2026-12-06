@@ -54,7 +54,7 @@ jobs:
           bundle="build/$AU_PRESET/hybridrevjo_artefacts/$config/AU/hybridrevjo.component"
           standalone="build/$AU_PRESET/hybridrevjo_artefacts/$config/Standalone/hybridrevjo.app"
           for product in "$bundle" "$standalone"; do
-            lipo -verify_arch arm64 x86_64 "$product/Contents/MacOS/hybridrevjo"
+            lipo "$product/Contents/MacOS/hybridrevjo" -verify_arch arm64 x86_64
             codesign --force --sign - "$product"
             codesign --verify --strict "$product"
           done

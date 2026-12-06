@@ -73,7 +73,6 @@ target_compile_definitions(hybridrevjo PUBLIC
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_WEB_BROWSER=0
-    "JucePlugin_PreferredChannelConfigurations={1,1},{1,2},{2,2}"
 )
 target_link_libraries(hybridrevjo PRIVATE
     HybridReverb2Resources
