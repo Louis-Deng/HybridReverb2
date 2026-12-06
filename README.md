@@ -22,32 +22,11 @@ release. Set `-DJUCE_DIR=/path/to/JUCE` during configuration to use another
 checkout. The build requires CMake 3.22 or later, Ninja, and a C++ compiler
 supported by JUCE.
 
-### Audio Unit on macOS
+### VST3 Debug
 
-Install Xcode. AU Debug is the default macOS build and test configuration.
-The smoke test loads and initializes the built component without installing it.
-
-```sh
-cmake --preset au-debug
-cmake --build --preset au-debug
-ctest --preset au-debug
-```
-
-Use `cmake --preset au-release` and `cmake --build --preset au-release` for
-the Release component.
-
-The [Build Audio Unit workflow](.github/workflows/build-au.yml) runs these
-presets on a GitHub-hosted macOS runner. It builds a universal Apple Silicon and
-Intel component. AU Debug runs the smoke test by default. Download the
-component ZIP from the workflow run's artifacts.
-
-### VST3
-
-Use the `vst3-debug` or `vst3-release` preset on macOS, Windows, or Linux.
-On Linux, install the JUCE development dependencies for ALSA, Fontconfig,
-FreeType, and the X11 headers. To validate the VST3, install
-[pluginval](https://github.com/Tracktion/pluginval) on your PATH or supply its
-path with `-DPLUGINVAL_EXECUTABLE=/path/to/pluginval`.
+VST3 Debug is the default build and test configuration. On Linux, install the
+JUCE development dependencies for ALSA, Fontconfig, FreeType, and X11, along
+with Python 3.8+, Xvfb, and FFmpeg with H.264 encoding for the UI test.
 
 ```sh
 cmake --preset vst3-debug
@@ -55,8 +34,34 @@ cmake --build --preset vst3-debug
 ctest --preset vst3-debug
 ```
 
-Linux validation needs an X11 display. In a headless environment, use
-`xvfb-run -a ctest --preset vst3-debug`.
+On Linux, CTest runs [the UI test script](scripts/ui_test.py) in a private
+virtual display and writes `build/vst3-debug/hybridreverb2-ui-test.mp4`.
+The clip shows the first five seconds of the loaded VST3 editor and the left
+and right output peak meters. The host sends one sample of stereo impulse at
+exactly 0:01 and records the plugin's stereo output without using an audio device.
+The [Test VST3 Debug workflow](.github/workflows/test-vst3.yml) uploads
+the MP4 as a run artifact.
+
+CMake also supports VST3 Release through the `vst3-release` preset. Install
+pluginval on your PATH or set `-DPLUGINVAL_EXECUTABLE=/path/to/pluginval` to
+add plugin validation to CTest, including on macOS and Windows.
+[pluginval releases](https://github.com/Tracktion/pluginval/releases)
+
+### Audio Unit on macOS
+
+Install Xcode to build the AU. The AU Debug smoke test loads and initializes
+the built component without installing it.
+
+```sh
+cmake --preset au-debug
+cmake --build --preset au-debug
+ctest --preset au-debug
+```
+
+Use the `au-release` preset for the Release component. The manual
+[Build Audio Unit workflow](.github/workflows/build-au.yml) runs these presets
+on a GitHub-hosted macOS runner and packages a universal Apple Silicon and
+Intel component.
 
 CMake puts bundles under `build/<preset>/hybridrevjo_artefacts/<config>/`.
 

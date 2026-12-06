@@ -1,17 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
-project(HybridReverb2 VERSION 2.21 LANGUAGES C CXX)
+project(HybridReverb2 VERSION 2.22 LANGUAGES C CXX)
 
 get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(NOT is_multi_config AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build configuration" FORCE)
 endif()
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    set(default_plugin_formats AU)
-else()
-    set(default_plugin_formats VST3)
-endif()
-set(HYBRIDREVERB2_FORMATS "${default_plugin_formats}" CACHE STRING "Plugin formats to build (AU, VST3, or both)")
+set(HYBRIDREVERB2_FORMATS "VST3" CACHE STRING "Plugin formats to build (AU, VST3, or both)")
 if(NOT HYBRIDREVERB2_FORMATS)
     message(FATAL_ERROR "Select at least one plugin format (AU or VST3).")
 endif()
@@ -86,10 +81,29 @@ if(BUILD_TESTING)
     endif()
 
     if(TARGET hybridrevjo_VST3)
+        get_target_property(vst3_bundle hybridrevjo_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+            find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
+            find_package(X11 REQUIRED)
+            find_program(XVFB_EXECUTABLE Xvfb REQUIRED)
+            find_program(FFMPEG_EXECUTABLE ffmpeg REQUIRED)
+
+            add_executable(vst3_ui_capture tests/Vst3UiCapture.cpp)
+            target_compile_definitions(vst3_ui_capture PRIVATE
+                JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+            target_link_libraries(vst3_ui_capture PRIVATE
+                juce::juce_audio_processors juce::juce_audio_formats X11::X11)
+            add_dependencies(vst3_ui_capture hybridrevjo_VST3)
+            add_test(NAME ui-test COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/ui_test.py"
+                --host "$<TARGET_FILE:vst3_ui_capture>" --plugin "${vst3_bundle}"
+                --output "${CMAKE_CURRENT_BINARY_DIR}/hybridreverb2-ui-test.mp4"
+                --xvfb "${XVFB_EXECUTABLE}" --ffmpeg "${FFMPEG_EXECUTABLE}")
+            set_tests_properties(ui-test PROPERTIES TIMEOUT 210)
+        endif()
+
         find_program(PLUGINVAL_EXECUTABLE NAMES pluginval
             HINTS "/Applications/pluginval.app/Contents/MacOS")
         if(PLUGINVAL_EXECUTABLE)
-            get_target_property(vst3_bundle hybridrevjo_VST3 JUCE_PLUGIN_ARTEFACT_FILE)
             add_test(NAME vst3-pluginval COMMAND "${PLUGINVAL_EXECUTABLE}"
                 --strictness-level 5 --skip-gui-tests
                 --sample-rates 44100,48000 --block-sizes 128,512

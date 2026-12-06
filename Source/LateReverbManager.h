@@ -36,7 +36,7 @@ public:
         
     void setSamplingRate(float samplingRate)    // this MUST be called before setting delay lengths (fs-related calc) etc. make sure sampling rate changes are done before. in plugin processor.
     {
-        
+
         for (int i=0;i<MATDIM;i++)
         {
             lbcfCH[i]->setSamplingRate(samplingRate);
@@ -47,7 +47,8 @@ public:
         }
         fs_ = samplingRate;
         fs_scale_ = samplingRate/48e3f;
-        //pArr.setFS(fs_);
+        pArr.prepare(static_cast<unsigned int>(2.0f * samplingRate));
+        fdnMat->clearStorage();
     }
     
     /// process buffered input (R+W Permission): apply sample-wise tick calculation, and replace buffer with output.
@@ -91,7 +92,7 @@ public:
         for (int i=0;i<MATDIM;i++)
         {
             // calculate length
-            lbcfLengths_[i] = pArr.closestPrime( lbcfLRatios_[i] / lbcfRatioSum_ * suml, nullptr );
+            lbcfLengths_[i] = pArr.closestPrime( lbcfLRatios_[i] / lbcfRatioSum_ * suml );
             if (lbcfLengths_[i] < 7.0) lbcfLengths_[i] = 7.0;  //shouldn't happen, just in case it crashes with length modulation.
             // calculate gc
             lbcfGcs_[i] = pow(10.0f,-3*lbcfLengths_[i]/t60insamp);
@@ -147,7 +148,7 @@ public:
         
         for (int i=0;i<APCASC;i++)
         {
-            apLengths_[i] = pArr.closestPrime( apLRatios_[i] * maxl, nullptr );
+            apLengths_[i] = pArr.closestPrime( apLRatios_[i] * maxl );
             apCH[i]->injectLength(apLengths_[i]);
             //DBG("AP ch." << juce::String(i) << " set to " << juce::String(apLengths_[i]));
         }
@@ -205,8 +206,8 @@ public:
     
 private:
     // basics
-    float fs_;
-    float fs_scale_; // for tilting the damping biquad frequency
+    float fs_ = 48000.0f;
+    float fs_scale_ = 1.0f; // for tilting the damping biquad frequency
     SignalType outSamp_ = 0.0f;
     
     // util

@@ -1,14 +1,16 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-//==============================================================================
-// Add definition for parameterManager
-std::unique_ptr<ParameterManager> parameterManager;
+namespace
+{
+const juce::Identifier parameterStateType("PVT");
+}
 
 HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
-    : mBufferSize(0)
-    , mSampleRate(0.0)
-    , parameters (*this, nullptr, juce::Identifier ("PVT"),
+    : AudioProcessor(BusesProperties()
+                         .withInput("Input", juce::AudioChannelSet::stereo(), true)
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true))
+    , parameters (*this, nullptr, parameterStateType,
       {
         std::make_unique<juce::AudioParameterFloat>     (juce::ParameterID{"00-allmix",1},// {parameterID,parameterVersionHint>0: for AU}
                                                          "Dry/Wet Mix",       // parameter name
@@ -57,49 +59,16 @@ HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
                                                          )
       }//4th item parenthesis
                   )//parameters parenthesis
-/*#ifndef JucePlugin_PreferredChannelConfigurations
-     : AudioProcessor (BusesProperties()
-                     #if ! JucePlugin_IsMidiEffect
-                      #if ! JucePlugin_IsSynth
-                       .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                      #endif
-                       .withOutput ("Output", juce::AudioChannelSet::stereo(), true)
-                     #endif
-                       )
-#endif*/
 {
-    
-    // init dual-channel convolution manager
-    mConMan.reset(new ConvolutionManager<float>);
-    // init freqAnalyzer
-    freqAnalyzer.reset(new FreqAnalyzer);
-       
-    // init both stereo channels
-    for (int ch=0;ch<2;ch++)
+    mConMan = std::make_unique<ConvolutionManager<float>>();
+    for (int channel = 0; channel < 2; ++channel)
     {
-        // init filter integration
-        //mFI[ch].reset(new FilterIntegration<double>);
-        // init late reverb manager
-        mLatRev[ch].reset(new LateReverbManager<double>);
-        // init dry/wet mixer
-        mDWM[ch].reset( new DWmixer<double> );
-        
-        
-        //communicate just initialized FreqAnalyzer ptrs
-        mDWM[ch]->setid((uint32_t)ch);
-        mDWM[ch]->communicateFreqAnalyzerPtrs(freqAnalyzer);
+        mLatRev[channel] = std::make_unique<LateReverbManager<double>>();
+        mDWM[channel] = std::make_unique<DWmixer<double>>();
     }
-    
-    // Create ParameterManager to route APVTS -> DSP
+
     parameterManager = std::make_unique<ParameterManager>(
-        parameters,
-        mDWM[0].get(), mDWM[1].get(),
-        mLatRev[0].get(), mLatRev[1].get(),
-        //mFI[0].get(), mFI[1].get(),
-        mConMan.get()
-    );
-    //parameterManager->applyAllParametersToDSP(); - this inits no-sampling-rate params in delay lines, bad
-    
+        parameters, *mDWM[0], *mDWM[1], *mLatRev[0], *mLatRev[1], *mConMan);
 }
 
 HybridrevjoAudioProcessor::~HybridrevjoAudioProcessor()
@@ -141,7 +110,8 @@ bool HybridrevjoAudioProcessor::isMidiEffect() const
 
 double HybridrevjoAudioProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    // Allow for both the feedback network and the cascaded all-pass decay.
+    return mConMan->getLongestIRSeconds() + 2.0 * parameterManager->getDecayTime();
 }
 
 int HybridrevjoAudioProcessor::getNumPrograms()
@@ -171,116 +141,65 @@ void HybridrevjoAudioProcessor::changeProgramName (int index, const juce::String
 //==============================================================================
 void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    // Use this method as the place to do any pre-playback initialisation that you need..
-    // DBG("PROCESSOR: PREPARE TO PLAY");
-    
-    // set sampleRates + preparetoplay
-    mConMan->setSamplingRate(sampleRate);
-    mLatRev[0]->setSamplingRate(sampleRate);
-    mLatRev[1]->setSamplingRate(sampleRate);
-    
-    // crucial to set all params after setting sampling rate
-    if (parameterManager) parameterManager->applyAllParametersToDSP();
+    const auto blockSize = juce::jmax(1, samplesPerBlock);
+    drySamples.setSize(2, blockSize);
+    for (auto& late : mLatRev)
+        late->setSamplingRate(static_cast<float>(sampleRate));
+
+    // JUCE installs the initial room synchronously when it is loaded before prepare().
+    parameterManager->applyParametersToDSP(true);
+    mConMan->prepare(sampleRate, blockSize, getTotalNumOutputChannels());
 }
 
 void HybridrevjoAudioProcessor::releaseResources()
 {
-    // When playback stops, you can use this as an opportunity to free up any
-    // spare memory, etc.
+    drySamples.setSize(0, 0);
 }
 
-#ifndef JucePlugin_PreferredChannelConfigurations
-bool HybridrevjoAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+bool HybridrevjoAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
-  #if JucePlugin_IsMidiEffect
-    juce::ignoreUnused (layouts);
-    return true;
-  #else
-    // This is the place where you check if the layout is supported.
-    // In this template code we only support mono or stereo.
-    // Some plugin hosts, such as certain GarageBand versions, will only
-    // load plugins that support stereo bus layouts.
-    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::mono()
-     && layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
-        return false;
-
-    // This checks if the input layout matches the output layout
-   #if ! JucePlugin_IsSynth
-    if (layouts.getMainOutputChannelSet() != layouts.getMainInputChannelSet())
-        return false;
-   #endif
-
-    return true;
-  #endif
+    const auto input = layouts.getMainInputChannelSet();
+    const auto output = layouts.getMainOutputChannelSet();
+    return (input == juce::AudioChannelSet::mono() && output == juce::AudioChannelSet::mono())
+        || ((input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo())
+            && output == juce::AudioChannelSet::stereo());
 }
-#endif
 
-void HybridrevjoAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiMessages)
+void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
-    auto totalNumInputChannels  = getTotalNumInputChannels();
-    auto totalNumOutputChannels = getTotalNumOutputChannels();
-    
-    // In case we have more outputs than inputs, this code clears any output
-    // channels that didn't contain input data, (because these aren't
-    // guaranteed to be empty - they may contain garbage).
-    // This is here to avoid people getting screaming feedback
-    // when they first compile a plugin, but obviously you don't need to keep
-    // this code if your algorithm always overwrites all the output channels.
-    
-//    for (auto i = totalNumInputChannels; i < totalNumOutputChannels; i++)
-//        buffer.clear (i, 0, buffer.getNumSamples());
-     
-    
-    
-    // This is the place where you'd normally do the guts of your plugin's
-    // audio processing...
-    // Make sure to reset the state if your inner loop is processing
-    // the samples and the outer loop is handling the channels.
-    // Alternatively, you can process the samples with the channels
-    // interleaved by keeping the same state.
-    
-    // copy dry input all channels
-    juce::AudioBuffer<float> drySamples;
-    drySamples.makeCopyOf(buffer);
-    
-    // stereo convolution
-    // wrap in audioblock, same pointer contained
-    juce::dsp::AudioBlock<float> pBlock = juce::dsp::AudioBlock<float>(buffer);
-    mConMan->processBlock(pBlock);
-    
-    // for each output channel
-    for (int channel = 0; channel < totalNumOutputChannels; channel++)
+    const auto inputChannels = getTotalNumInputChannels();
+    const auto outputChannels = getTotalNumOutputChannels();
+    const auto blockSize = drySamples.getNumSamples();
+    if (blockSize == 0 || inputChannels == 0 || outputChannels == 0)
     {
-        int dryReadFromChan = 0;
-        if (totalNumInputChannels == 1 && totalNumOutputChannels == 1)
+        buffer.clear();
+        return;
+    }
+
+    parameterManager->applyParametersToDSP();
+    auto wet = juce::dsp::AudioBlock<float>(buffer).getSubsetChannelBlock(0, outputChannels);
+    for (int offset = 0; offset < buffer.getNumSamples();)
+    {
+        const auto count = juce::jmin(blockSize, buffer.getNumSamples() - offset);
+        for (int channel = 0; channel < inputChannels; ++channel)
+            drySamples.copyFrom(channel, 0, buffer, channel, offset, count);
+
+        // A mono send drives both sides of the stereo room impulse response.
+        if (inputChannels == 1 && outputChannels == 2)
+            buffer.copyFrom(1, offset, drySamples, 0, 0, count);
+
+        auto wetChunk = wet.getSubBlock(offset, count);
+        mConMan->processBlock(wetChunk);
+
+        for (int channel = 0; channel < outputChannels; ++channel)
         {
-            // mono -> mono
-            dryReadFromChan = 0;
+            auto* wetSamples = wetChunk.getChannelPointer(channel);
+            const auto* dry = drySamples.getReadPointer(inputChannels == 1 ? 0 : channel);
+            mLatRev[channel]->processBuffer(wetSamples, count);
+            mDWM[channel]->processBuffer(dry, wetSamples, count);
         }
-        else if (totalNumInputChannels == 1 && totalNumOutputChannels == 2)
-        {
-            // mono -> stereo
-            dryReadFromChan = 0;
-            // copy inL to inR in buffer
-            buffer.copyFrom(1, 0, buffer, 0, 0, buffer.getNumSamples());
-        }
-        else
-        {
-            // stereo -> stereo
-            dryReadFromChan = channel;
-        }
-        
-        auto* drySamplesPtr = drySamples.getReadPointer(dryReadFromChan);
-        auto* channelDSP = buffer.getWritePointer(channel);
-        
-        // late reverberation
-        //mFI[channel]->processBuffer(channelDSP,buffer.getNumSamples());   //prefiltering disabled for now
-        mLatRev[channel]->processBuffer(channelDSP,buffer.getNumSamples());
-        
-        // dry wet mixer
-        mDWM[channel]->processBuffer(drySamplesPtr,channelDSP,buffer.getNumSamples());
-        
+        offset += count;
     }
 }
 
@@ -306,15 +225,9 @@ void HybridrevjoAudioProcessor::getStateInformation (juce::MemoryBlock& destData
 
 void HybridrevjoAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    std::unique_ptr<juce::XmlElement> xmlState (getXmlFromBinary (data, sizeInBytes));
-     
-    if (xmlState.get() != nullptr)
-        if (xmlState->hasTagName (parameters.state.getType()))
-        {
-            parameters.replaceState (juce::ValueTree::fromXml (*xmlState));
-            //DBG("GOT STATE INFO FROM " << "..." << "! ");
-            if (parameterManager) parameterManager->applyAllParametersToDSP();
-        }
+    if (const auto xml = getXmlFromBinary(data, sizeInBytes))
+        if (xml->hasTagName(parameterStateType))
+            parameters.replaceState(juce::ValueTree::fromXml(*xml));
 }
 
 //==============================================================================

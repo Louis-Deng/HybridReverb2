@@ -79,7 +79,9 @@ public:
           return lastoutsample_;
       }
       */
-        oSamp_ = delayAP_->popSample(0,apL_+apLMod_->tick()) - ga_*input;
+        const auto delay = juce::jlimit(1.0f, static_cast<float>(delayAP_->getMaximumDelayInSamples()),
+                                       apL_ + apLMod_->tick());
+        oSamp_ = delayAP_->popSample(0, delay) - ga_ * input;
         vn_ = ga_*oSamp_ + input;
         delayAP_->pushSample(0,vn_);
         

@@ -1,9 +1,6 @@
 name: Build Audio Unit
 
 on:
-  push:
-    branches:
-      - codex/au-cloud-build
   workflow_dispatch:
     inputs:
       preset:

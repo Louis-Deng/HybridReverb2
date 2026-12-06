@@ -113,8 +113,6 @@ HybridrevjoAudioProcessorEditor::HybridrevjoAudioProcessorEditor
     dampSet.addListener(this);
     dampSetAtt.reset (new SliderAttachment (valueTreeState, "05-damping", dampSet));
     
-    // Add graphic sub-section
-    //???.setBounds         (15, getHeight()-285, 630, 270);    // 15px margin on L,R,Bottom
     
 }
 
@@ -156,7 +154,7 @@ void HybridrevjoAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawFittedText ("LouisHybridReverb " + juce::String(ProjectInfo::versionString), getLocalBounds(), juce::Justification::topLeft, 1);
     g.drawFittedText ("Advanced Parameters:               ", getLocalBounds(), juce::Justification::topRight, 1);
     
-    // graphic sub-section
+    // Reserved for the reverb-atoms visualization.
     juce::Rectangle<int> rectArea (15, getHeight()-285, 630, 270);
     g.setColour(juce::Colours::black);
     g.fillRect(rectArea);
