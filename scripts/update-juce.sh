@@ -4,12 +4,14 @@ set -euo pipefail
 workspace=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 checkout="$workspace/JUCE"
 upstream=https://github.com/juce-framework/JUCE.git
-release=$(curl --fail --silent --show-error --location \
-    https://api.github.com/repos/juce-framework/JUCE/releases/latest |
-    python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])')
+releases=https://github.com/juce-framework/JUCE/releases
+# Resolve the public redirect without using the rate-limited Releases API.
+release_url=$(curl --fail --silent --show-error --location --head \
+    --output /dev/null --write-out '%{url_effective}' "$releases/latest")
+release=${release_url##*/}
 
-if [[ ! $release =~ ^[0-9]+\.[0-9]+\.[0-9]+(-security)?$ ]]; then
-    printf 'Unexpected JUCE release tag: %s\n' "$release" >&2
+if [[ $release_url != "$releases/tag/$release" || ! $release =~ ^[0-9]+\.[0-9]+\.[0-9]+(-security)?$ ]]; then
+    printf 'Unexpected JUCE release URL: %s\n' "$release_url" >&2
     exit 1
 fi
 
