@@ -3,7 +3,6 @@
 #include <JuceHeader.h>
 #include "ConvolutionManager.h"
 #include "LateReverbManager.h"
-#include "FilterIntegration.h"
 #include "DWmixer.h"
 #include "ParameterManager.h"
 
@@ -21,9 +20,7 @@ public:
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
 
-   #ifndef JucePlugin_PreferredChannelConfigurations
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-   #endif
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
@@ -53,24 +50,13 @@ public:
     //==============================================================================
     
 private:
-    //==============================================================================
-    
-    //==============================================================================
-    int mBufferSize;
-    //==============================================================================
-    //std::unique_ptr< FilterIntegration<double> > mFI[2];
-    std::unique_ptr< ConvolutionManager<float> > mConMan;
-    std::unique_ptr< LateReverbManager<double> > mLatRev[2];
-    
-    std::unique_ptr< DWmixer<double> > mDWM[2];
-    
-    std::shared_ptr< FreqAnalyzer > freqAnalyzer;
-    
-    std::unique_ptr<ParameterManager> parameterManager;
-     
-    float mSampleRate;
+    std::unique_ptr<ConvolutionManager<float>> mConMan;
+    std::unique_ptr<LateReverbManager<double>> mLatRev[2];
+    std::unique_ptr<DWmixer<double>> mDWM[2];
+    juce::AudioBuffer<float> drySamples;
     juce::AudioProcessorValueTreeState parameters;
-    //==============================================================================
+    std::unique_ptr<ParameterManager> parameterManager;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HybridrevjoAudioProcessor)
 };
 

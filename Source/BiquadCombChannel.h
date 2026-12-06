@@ -52,7 +52,8 @@ public:
         delayComb_->prepare(delayDefaultProcess_);
         delayComb_->setMaximumDelayInSamples( ((int)fs_) << 1 );
         delayComb_->reset();
-        
+        biquadFilter_->reset();
+
         combLMod_->setSR(fs_);
     }
     
@@ -112,7 +113,9 @@ public:
         params_->combLModADD_ = combLMod_->tick();  // Delay Modulation
         // push and pop!
         delayComb_->pushSample(0,iSamp);
-        oSamp_ = delayComb_->popSample(0,params_->sumCombL()) * params_->gc_;
+        const auto delay = juce::jlimit(1.0f, static_cast<float>(delayComb_->getMaximumDelayInSamples()),
+                                       params_->sumCombL());
+        oSamp_ = delayComb_->popSample(0, delay) * params_->gc_;
         oSamp_ = biquadFilter_->processSingleSampleRaw(oSamp_);
         return oSamp_;
     }

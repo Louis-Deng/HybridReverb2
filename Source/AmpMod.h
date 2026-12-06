@@ -10,6 +10,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <random>
 
 
@@ -18,57 +19,29 @@ class AmplitudeModulationCurve
 public:
     AmplitudeModulationCurve()
     {
-        // randomize additional phase
-        std::random_device rd[2];
-        std::mt19937 phigen(rd[0]());
-        std::mt19937 vargen(rd[1]());
-        std::uniform_real_distribution<float> phirange(0.0f, twoPi);
-        std::uniform_real_distribution<float> varrange(0.0f, 0.33f);
-        phi_ = phirange(phigen);
-        lModSpdVar_ = varrange(vargen);
+        std::mt19937 generator(std::random_device{}());
+        phaseOffset = std::uniform_real_distribution<float>(0.0f, twoPi)(generator);
     }
-    ~AmplitudeModulationCurve()
+
+    float lModAmpAdd_ = 0.0f; // Delay modulation in samples.
+    float lModSpd_ = 0.0f;    // Modulation rate in Hz.
+
+    void setSR(float sampleRate)
     {
+        fs = sampleRate;
+        phase = 0.0;
     }
-    /// Additional Modulation AMP (Samps) - bound proportionally to LBCF channel length
-    float lModAmpAdd_;
-    /// Modulation RATE (Hz)
-    float lModSpd_;
-    
-    
-    void setSR(float iSR) {
-        fs_ = iSR;
+
+    float tick()
+    {
+        phase += static_cast<double>(lModSpd_) / fs;
+        phase -= std::floor(phase);
+        return lModAmpAdd_ * static_cast<float>(std::sin(twoPi * phase + phaseOffset));
     }
-    
-    float tick() {
-        clock_ += lModSpd_/fs_;
-        clockbound();
-        outsamp_ = (lModAmp_ + lModAmpAdd_) * sin(twoPi * (lModSpd_+lModSpdVar_) * clock_ + phi_);
-        return outsamp_;
-    }
-    
+
 private:
-    /// just 2π
-    float twoPi = juce::MathConstants<float>::twoPi;
-    
-    float fs_ = 48000.0f;
-    float outsamp_ = 0.0f;
-    float clock_ = 0.0f;
-    
-    /// additional phase
-    float phi_;
-    /// Modulation Rate Variation
-    float lModSpdVar_;
-    /// Modulation AMP (Samps)
-    //float lModAmp_ = 13.4f;
-    float lModAmp_ = 0.0f;
-    
-    /// limit clock into 2pi boundaries
-    void clockbound()
-    {
-        while(clock_>juce::MathConstants<float>::twoPi)
-        {
-            clock_-=juce::MathConstants<float>::twoPi;
-        }
-    }
+    static constexpr float twoPi = juce::MathConstants<float>::twoPi;
+    float fs = 48000.0f;
+    double phase = 0.0;
+    float phaseOffset = 0.0f;
 };

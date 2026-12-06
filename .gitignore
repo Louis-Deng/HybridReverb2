@@ -33,6 +33,7 @@ xcuserdata/
 *.moved-aside
 
 # Juce related
+/JUCE/
 JuceLibraryCode/
 Builds/
 Notes.md

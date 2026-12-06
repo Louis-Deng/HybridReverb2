@@ -2,7 +2,6 @@
 
 #include <JuceHeader.h>
 #include "PluginProcessor.h"
-#include "FreqAnalyzer.h"
 
 //==============================================================================
 /**

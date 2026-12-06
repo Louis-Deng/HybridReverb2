@@ -10,90 +10,79 @@
 
 #pragma once
 
+#include <array>
+
 template <typename SignalType>
 class ConvolutionManager
 {
 public:
     ConvolutionManager()
-    {
-        init();
-    }
-    
-    ~ConvolutionManager()
+        : longestIRSeconds(calculateLongestIRSeconds())
     {
     }
-    
-    void processBlock(juce::dsp::AudioBlock<SignalType>& inputBlock)
+
+    void processBlock(juce::dsp::AudioBlock<SignalType>& block)
     {
-        // update context
-        juce::dsp::ProcessContextReplacing<SignalType> pContext = juce::dsp::ProcessContextReplacing<SignalType>(inputBlock);
-        // process
-        conUnit->process(pContext);
+        convolution.process(juce::dsp::ProcessContextReplacing<SignalType>(block));
     }
-    
-    void setSamplingRate(float fs)
+
+    void prepare(double sampleRate, int maximumBlockSize, int outputChannels)
     {
-        pSpec_.sampleRate = fs;
-        conUnit->prepare(pSpec_);
+        convolution.prepare({ sampleRate, static_cast<juce::uint32>(maximumBlockSize),
+                             static_cast<juce::uint32>(juce::jmax(1, outputChannels)) });
     }
-    
-    void changeIR(int inputArg)
+
+    void changeIR(int roomIndex)
     {
-        switch(inputArg){
-            case 1: 
-                conUnit->loadImpulseResponse(BinaryData::aula_wav,BinaryData::aula_wavSize,
-                                             juce::dsp::Convolution::Stereo::yes,
-                                             juce::dsp::Convolution::Trim::no, 0,
-                                             juce::dsp::Convolution::Normalise::yes
-                                             );
-                break;
-            case 2:
-                conUnit->loadImpulseResponse(BinaryData::lecture_wav,BinaryData::lecture_wavSize,
-                                             juce::dsp::Convolution::Stereo::yes,
-                                             juce::dsp::Convolution::Trim::no, 0,
-                                             juce::dsp::Convolution::Normalise::yes
-                                             );
-                break;
-            case 3:
-                conUnit->loadImpulseResponse(BinaryData::meeting_wav,BinaryData::meeting_wavSize,
-                                             juce::dsp::Convolution::Stereo::yes,
-                                             juce::dsp::Convolution::Trim::no, 0,
-                                             juce::dsp::Convolution::Normalise::yes
-                                             );
-                break;
-            case 4:
-                conUnit->loadImpulseResponse(BinaryData::office_wav,BinaryData::office_wavSize,
-                                             juce::dsp::Convolution::Stereo::yes,
-                                             juce::dsp::Convolution::Trim::no, 0,
-                                             juce::dsp::Convolution::Normalise::yes
-                                             );
-                break;
-            case 5:
-                conUnit->loadImpulseResponse(BinaryData::stair_wav,BinaryData::stair_wavSize,
-                                             juce::dsp::Convolution::Stereo::yes,
-                                             juce::dsp::Convolution::Trim::no, 0,
-                                             juce::dsp::Convolution::Normalise::yes
-                                             );
-                break;
-            default:
-                break;
-        }
-        conUnit->reset();
+        const auto& resources = getResources();
+        if (roomIndex < 1 || roomIndex > static_cast<int>(resources.size()))
+            return;
+
+        const auto& resource = resources[static_cast<size_t>(roomIndex - 1)];
+        convolution.loadImpulseResponse(resource.data, resource.size, juce::dsp::Convolution::Stereo::yes,
+                                        juce::dsp::Convolution::Trim::no, 0,
+                                        juce::dsp::Convolution::Normalise::yes);
     }
-    
+
+    double getLongestIRSeconds() const noexcept { return longestIRSeconds; }
+
 private:
-    juce::dsp::Convolution::NonUniform nuStruct_;
-    std::unique_ptr< juce::dsp::Convolution > conUnit;
-    
-    juce::dsp::ProcessSpec pSpec_;
-    
-    void init()
+    struct Resource
     {
-        nuStruct_.headSizeInSamples = 256;
-        conUnit.reset(new juce::dsp::Convolution(nuStruct_));
-        pSpec_.numChannels = 2;
-        //default max size
-        pSpec_.maximumBlockSize = 8192;
+        const char* data;
+        size_t size;
+    };
+
+    static const std::array<Resource, 5>& getResources()
+    {
+        static const std::array<Resource, 5> resources {{
+            { BinaryData::aula_wav, BinaryData::aula_wavSize },
+            { BinaryData::lecture_wav, BinaryData::lecture_wavSize },
+            { BinaryData::meeting_wav, BinaryData::meeting_wavSize },
+            { BinaryData::office_wav, BinaryData::office_wavSize },
+            { BinaryData::stair_wav, BinaryData::stair_wavSize }
+        }};
+        return resources;
     }
-    
+
+    static double calculateLongestIRSeconds()
+    {
+        static const auto seconds = []
+        {
+            juce::WavAudioFormat wav;
+            double longest = 0.0;
+            for (const auto& resource : getResources())
+            {
+                std::unique_ptr<juce::AudioFormatReader> reader(
+                    wav.createReaderFor(new juce::MemoryInputStream(resource.data, resource.size, false), true));
+                if (reader != nullptr && reader->sampleRate > 0.0)
+                    longest = juce::jmax(longest, static_cast<double>(reader->lengthInSamples) / reader->sampleRate);
+            }
+            return longest;
+        }();
+        return seconds;
+    }
+
+    juce::dsp::Convolution convolution { juce::dsp::Convolution::NonUniform { 256 } };
+    const double longestIRSeconds;
 };

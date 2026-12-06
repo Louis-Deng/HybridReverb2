@@ -31,7 +31,7 @@ public:
     }
     
     ///Mx1 input vector multiplied with MxM matrix, and compress output 1xM vector into a single value
-    SignalType tick(std::vector<SignalType> inVec)
+    SignalType tick(const std::vector<SignalType>& inVec)
     {
         // matrix calculation -- not used in this version
         //tinyRotateTick();
@@ -44,9 +44,9 @@ public:
         
         // sum output vector into value
         outSamp = 0.0f;
-        for (int i=0;i<inVec.size();i++)
+        for (const auto value : outputVecStore)
         {
-            outSamp+=inVec[i];
+            outSamp += value;
         }
         return outSamp;
     }
@@ -230,8 +230,8 @@ private:
         matrixUse = matout;
     }
     
-    /// 1-by-M x M-by-M = M-by-1, pass by reference
-    void vecTick(std::vector<SignalType>& vecIn)
+    /// Compute each row from the original input vector.
+    void vecTick(const std::vector<SignalType>& vecIn)
     {
         clearStorage();
         for(int m=0;m<MATDIM;m++){
@@ -239,10 +239,10 @@ private:
                 outputVecStore[m] += (double)vecIn[n] * matrixUse[m][n];
                 
             }
-            vecIn[m] = outputVecStore[m];
         }
     }
     
+public:
     void clearStorage()
     {
         //clear outputvecstorage
