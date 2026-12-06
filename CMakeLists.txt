@@ -1,18 +1,27 @@
 cmake_minimum_required(VERSION 3.22)
-project(HybridReverb2 VERSION 2.22 LANGUAGES C CXX)
+
+# Projucer and CMake both generate the editor's ProjectInfo from this version.
+set(projucer_file "${CMAKE_CURRENT_SOURCE_DIR}/hybridrev_jo.jucer")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${projucer_file}")
+file(READ "${projucer_file}" projucer_xml)
+string(REGEX MATCH "<JUCERPROJECT[^>]*>" projucer_project "${projucer_xml}")
+if(NOT projucer_project MATCHES "[ \t\r\n]version=\"([0-9]+([.][0-9]+)+)\"")
+    message(FATAL_ERROR "Could not read the project version from hybridrev_jo.jucer")
+endif()
+project(HybridReverb2 VERSION "${CMAKE_MATCH_1}" LANGUAGES C CXX)
 
 get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
 if(NOT is_multi_config AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build configuration" FORCE)
 endif()
 
-set(HYBRIDREVERB2_FORMATS "VST3" CACHE STRING "Plugin formats to build (AU, VST3, or both)")
+set(HYBRIDREVERB2_FORMATS "VST3" CACHE STRING "Formats to build (AU, VST3, Standalone)")
 if(NOT HYBRIDREVERB2_FORMATS)
-    message(FATAL_ERROR "Select at least one plugin format (AU or VST3).")
+    message(FATAL_ERROR "Select at least one format (AU, VST3, or Standalone).")
 endif()
 foreach(format IN LISTS HYBRIDREVERB2_FORMATS)
-    if(NOT format MATCHES "^(AU|VST3)$")
-        message(FATAL_ERROR "Unsupported plugin format: ${format}")
+    if(NOT format MATCHES "^(AU|VST3|Standalone)$")
+        message(FATAL_ERROR "Unsupported format: ${format}")
     endif()
     if(format STREQUAL "AU" AND NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         message(FATAL_ERROR "Audio Unit builds require macOS and Xcode. Use the vst3-debug or vst3-release preset on this platform.")
@@ -40,12 +49,17 @@ juce_add_plugin(hybridrevjo
 )
 juce_generate_juce_header(hybridrevjo)
 
+if(TARGET hybridrevjo_AU)
+    install(DIRECTORY "$<TARGET_BUNDLE_DIR:hybridrevjo_AU>" DESTINATION .
+        USE_SOURCE_PERMISSIONS COMPONENT AudioUnit)
+endif()
+
 juce_add_binary_data(HybridReverb2Resources SOURCES
-    Source/aula.wav
-    Source/lecture.wav
-    Source/meeting.wav
-    Source/office.wav
-    Source/stair.wav
+    Source/IR/aula.wav
+    Source/IR/lecture.wav
+    Source/IR/meeting.wav
+    Source/IR/office.wav
+    Source/IR/stair.wav
 )
 set_target_properties(HybridReverb2Resources PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 

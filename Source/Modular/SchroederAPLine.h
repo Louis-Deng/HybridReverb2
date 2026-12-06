@@ -13,6 +13,8 @@
 
 #pragma once
 
+#include "../Utility/AmpMod.h"
+
 template <typename SignalType>
 class SchroederAPLine
 {
@@ -46,21 +48,9 @@ public:
     /// AP inject delay length in samples
     void injectLength(float inputLength)
     {
-        
-        if (delayAP_->getDelay() == 0)
-        {
-            // first time setting delay
-            delayAP_->setDelay(inputLength);
-            apL_ = inputLength;
-            delayAP_->reset();
-        }
-        else
-        {
-            // let popSample() handle delay length changes
-            apL_ = inputLength;
-        }
+        apL_ = inputLength;
     }
-    
+
     SignalType tick(SignalType input)
     {/**
       < code snippet from Louis's MA thesis project >
@@ -107,11 +97,11 @@ private:
     std::unique_ptr< AmplitudeModulationCurve> apLMod_;
     
     /// internal params
-    float ga_;
-    float apL_;
+    float ga_ = 0.0f;
+    float apL_ = 0.0f;
     
     /// register
-    float vn_;
+    SignalType vn_ = 0;
     
     /// lastout sample
     SignalType oSamp_ = 0.0f;

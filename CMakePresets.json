@@ -28,13 +28,25 @@
       "name": "au-release",
       "inherits": "au-debug",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "standalone-debug",
+      "inherits": "base",
+      "cacheVariables": { "HYBRIDREVERB2_FORMATS": "Standalone", "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "standalone-release",
+      "inherits": "standalone-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
   "buildPresets": [
     { "name": "vst3-debug", "configurePreset": "vst3-debug" },
     { "name": "vst3-release", "configurePreset": "vst3-release" },
     { "name": "au-debug", "configurePreset": "au-debug" },
-    { "name": "au-release", "configurePreset": "au-release" }
+    { "name": "au-release", "configurePreset": "au-release" },
+    { "name": "standalone-debug", "configurePreset": "standalone-debug" },
+    { "name": "standalone-release", "configurePreset": "standalone-release" }
   ],
   "testPresets": [
     {

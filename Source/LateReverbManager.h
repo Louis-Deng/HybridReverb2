@@ -10,10 +10,10 @@
 
 #pragma once
 
-#include "BiquadCombChannel.h"
-#include "SchroederAPLine.h"
-#include "PrimeUtil.h"
-#include "MatrixOps.h"
+#include "Modular/BiquadCombChannel.h"
+#include "Modular/SchroederAPLine.h"
+#include "Utility/PrimeUtil.h"
+#include "Utility/MatrixOps.h"
 
 #define MATDIM 16   // matrix dimension
 #define APCASC 4    // all-pass filter cascades
@@ -92,11 +92,11 @@ public:
         for (int i=0;i<MATDIM;i++)
         {
             // calculate length
-            lbcfLengths_[i] = pArr.closestPrime( lbcfLRatios_[i] / lbcfRatioSum_ * suml );
+            lbcfLengths_[i] = static_cast<float>(pArr.closestPrime(lbcfLRatios_[i] / lbcfRatioSum_ * suml));
             if (lbcfLengths_[i] < 7.0) lbcfLengths_[i] = 7.0;  //shouldn't happen, just in case it crashes with length modulation.
             // calculate gc
-            lbcfGcs_[i] = pow(10.0f,-3*lbcfLengths_[i]/t60insamp);
-            if (abs(lbcfGcs_[i])>1.0f) lbcfGcs_[i] = lbcfGcs_[i]/abs(lbcfGcs_[i]);  //shouldn't happen, but just in case it feeds back over 1.
+            lbcfGcs_[i] = std::pow(10.0f, -3.0f * lbcfLengths_[i] / t60insamp);
+            if (std::abs(lbcfGcs_[i])>1.0f) lbcfGcs_[i] = lbcfGcs_[i]/std::abs(lbcfGcs_[i]);  //shouldn't happen, but just in case it feeds back over 1.
             // inject two parameters
             lbcfCH[i]->injectComb(lbcfLengths_[i],lbcfGcs_[i]);
             
@@ -144,11 +144,11 @@ public:
          end
          */
         // below algorithm finds 8 (FIXED #Pipe) lengths based on fs_ and t60
-        float maxl = fs_*t60*log10(1/0.708)/3.0f;
+        const auto maxLength = fs_ * t60 * std::log10(1.0f / 0.708f) / 3.0f;
         
         for (int i=0;i<APCASC;i++)
         {
-            apLengths_[i] = pArr.closestPrime( apLRatios_[i] * maxl );
+            apLengths_[i] = static_cast<float>(pArr.closestPrime(apLRatios_[i] * maxLength));
             apCH[i]->injectLength(apLengths_[i]);
             //DBG("AP ch." << juce::String(i) << " set to " << juce::String(apLengths_[i]));
         }
@@ -183,15 +183,15 @@ public:
     {
         //dF = 0~10, damping = 2000~800, logN scale
         //y = -8332.31 log(0.0906911 (x+1))
-        baseLPfreq_ = -500.438869709*log(dampFactor+1.0)+2000;
+        baseLPfreq_ = -500.438869709*std::log(dampFactor + 1.0f)+2000;
         for (int i=0;i<MATDIM;i++)
         {
-            //DBG("set LBCF channel with LP = " + juce::String(baseLPfreq_*pow(10,biasLPexponents_[i])));
+            //DBG("set LBCF channel with LP = " + juce::String(baseLPfreq_*std::pow(10.0f, biasLPexponents_[i])));
             //if (i%2==0) lbcfCH[i]->injectBiquadFreq(baseLPfreq_,1);
             //if (i%2==1) lbcfCH[i]->injectBiquadFreq(baseLPfreq_,2);
             
             // clamp the base LP freq with tilt based on actual SR vs 48000Hz
-            float specificLPfreq = baseLPfreq_*pow(10,biasLPexponents_[i])*fs_scale_;
+            float specificLPfreq = baseLPfreq_*std::pow(10.0f, biasLPexponents_[i])*fs_scale_;
             
             //DBG
             if (specificLPfreq > fs_/2.0f)
@@ -262,7 +262,7 @@ private:
         }
         for (int i=0;i<APCASC;i++)
         {
-            apLRatios_[i] = pow( 1.0f/(APCASC-1), i );
+            apLRatios_[i] = std::pow(1.0f / (APCASC - 1), static_cast<float>(i));
         }
         
         // precalculate frequency bias exponent ratios

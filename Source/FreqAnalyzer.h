@@ -13,7 +13,9 @@
 */
 
 #pragma once
-#include "SpectrumUtil.h"
+#include <JuceHeader.h>
+#include <atomic>
+#include "Utility/SpectrumUtil.h"
 // all FFT-related objects in this header has fixed order: fftsize = 2048 (2e11)
 // fft :: 2^N sized fft -- 2^11 = 2048, ~23.4fps
 const uint32_t FFTORDER = 11;
@@ -26,7 +28,7 @@ public:
     {
         // initialize juce fft object
         fftOp.reset(new juce::dsp::FFT(FFTORDER));
-        fftBufferSize = (fftOp->getSize()) << 1;
+        fftBufferSize = static_cast<uint32_t>(fftOp->getSize()) * 2;
         // make two buffers the size of fft buffersize
         iBuffer.resize(fftBufferSize);
         oBuffer.resize(fftBufferSize);
@@ -61,8 +63,6 @@ public:
     
     std::vector<float> getBuffer() const { return oBuffer; }
     
-    int getIterB() const { return iterBuffer; }
-    
 private:
     /// I/O Buffer
     std::vector<float> iBuffer;
@@ -77,7 +77,7 @@ private:
 };
 
 /// Channel component - includes dry and wet
-class FreqAnalChannel : public juce::Component
+class FreqAnalChannel : public juce::Component, private juce::Timer
 {
 public:
     FreqAnalChannel(uint32_t chan)
@@ -86,11 +86,9 @@ public:
         dryUnit.reset( new fftUnit );
         wetUnit.reset( new fftUnit );
         
-        iterBuffer = dryUnit->getIterB();
-        
-        // should be 1/2 fftSize
-        dryMags.resize(pow(2,iterBuffer));
-        wetMags.resize(pow(2,iterBuffer));
+        constexpr size_t fftBins = (size_t{1} << (FFTORDER - 1)) + 1;
+        dryMags.resize(fftBins);
+        wetMags.resize(fftBins);
         
         // set bounds for graphics
         /*
@@ -103,11 +101,13 @@ public:
             bounds[v][1] = y0+(v/2)*yi;
         }
          */
-        xPos = 15+(int)chan*315;
-        
+        xPos = 15 + static_cast<int>(chan) * 315;
+        startTimerHz(30);
     }
-    ~FreqAnalChannel()
+
+    ~FreqAnalChannel() override
     {
+        stopTimer();
     }
     
     void injectSampleTo (float inputSample, uint32_t drywet)
@@ -124,7 +124,7 @@ public:
         if (dryReady && wetReady)
         {
             graphGen();
-            repaint();
+            repaintPending.store(true, std::memory_order_relaxed);
             dryReady = false;
             wetReady = false;
         }
@@ -139,16 +139,20 @@ public:
     }
     
 private:
-    // iterB
-    int iterBuffer;
-    
+    void timerCallback() override
+    {
+        if (repaintPending.exchange(false, std::memory_order_relaxed))
+            repaint();
+    }
+
     // dry and wet fft units
     std::unique_ptr<fftUnit> dryUnit;
     std::unique_ptr<fftUnit> wetUnit;
     
     // ready to show content
-    bool dryReady;
-    bool wetReady;
+    bool dryReady = false;
+    bool wetReady = false;
+    std::atomic<bool> repaintPending { false };
     
     // magnitude in dB graph
     std::vector<float> dryMags;
@@ -195,9 +199,6 @@ public:
     
     
 private:
-    // bin number max
-    uint32_t iterBLimit = pow(2,FFTORDER-1);
-    
     /// leftright, drywet buffers
     FreqAnalChannel LFAC = FreqAnalChannel(0);
     FreqAnalChannel RFAC = FreqAnalChannel(1);

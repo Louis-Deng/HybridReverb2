@@ -7,28 +7,28 @@
               pluginVST3Category="Fx,Reverb,Stereo" pluginAAXCategory="8,8192"
               pluginVSTCategory="kPlugCategEffect" maxBinaryFileSize="20971520"
               pluginName="Rebirberator 2" pluginCode="Hrb2" pluginManufacturerCode="LDSP"
-              version="2.22" pluginChannelConfigs="{1,1}, {1,2}, {2,2}">
+              version="2.31" pluginChannelConfigs="{1,1}, {1,2}, {2,2}">
   <MAINGROUP id="zECeUI" name="hybridrevjo">
     <GROUP id="{A3727F7F-C474-E93B-BF15-FE140D277FBD}" name="MISC">
-      <FILE id="Y5AA1N" name="Notes.md" compile="0" resource="1" file="Notes.md"/>
+      <FILE id="Y5AA1N" name="README.md" compile="0" resource="0" file="README.md"/>
     </GROUP>
     <GROUP id="{8D74D7EC-7141-0F54-6FE6-78E4AECD1FDA}" name="Resources">
       <GROUP id="{A419C2D6-24E3-71FF-6F3A-EA7DCDB5D508}" name="Audio">
-        <FILE id="T29jvx" name="aula.wav" compile="0" resource="1" file="Source/aula.wav"/>
-        <FILE id="Dt7irG" name="lecture.wav" compile="0" resource="1" file="Source/lecture.wav"/>
-        <FILE id="ikGaRE" name="meeting.wav" compile="0" resource="1" file="Source/meeting.wav"/>
-        <FILE id="QCjWsn" name="office.wav" compile="0" resource="1" file="Source/office.wav"/>
-        <FILE id="bl1qmU" name="stair.wav" compile="0" resource="1" file="Source/stair.wav"/>
+        <FILE id="T29jvx" name="aula.wav" compile="0" resource="1" file="Source/IR/aula.wav"/>
+        <FILE id="Dt7irG" name="lecture.wav" compile="0" resource="1" file="Source/IR/lecture.wav"/>
+        <FILE id="ikGaRE" name="meeting.wav" compile="0" resource="1" file="Source/IR/meeting.wav"/>
+        <FILE id="QCjWsn" name="office.wav" compile="0" resource="1" file="Source/IR/office.wav"/>
+        <FILE id="bl1qmU" name="stair.wav" compile="0" resource="1" file="Source/IR/stair.wav"/>
       </GROUP>
     </GROUP>
     <GROUP id="{D871AA6D-03AF-45FF-0961-3E6D48517268}" name="LBD_gui">
       <FILE id="tiWEn8" name="FreqAnalyzer.h" compile="0" resource="0" file="Source/FreqAnalyzer.h"/>
-      <FILE id="mqoyu5" name="SpectrumUtil.h" compile="0" resource="0" file="Source/SpectrumUtil.h"/>
+      <FILE id="mqoyu5" name="SpectrumUtil.h" compile="0" resource="0" file="Source/Utility/SpectrumUtil.h"/>
     </GROUP>
     <GROUP id="{E495BB3A-D468-E30D-F5C5-198ADE85E04A}" name="LBD_dsp">
-      <FILE id="vi3hTZ" name="AmpMod.h" compile="0" resource="0" file="Source/AmpMod.h"/>
+      <FILE id="vi3hTZ" name="AmpMod.h" compile="0" resource="0" file="Source/Utility/AmpMod.h"/>
       <FILE id="F3woCB" name="BiquadCombChannel.h" compile="0" resource="0"
-            file="Source/BiquadCombChannel.h" xcodeResource="0"/>
+            file="Source/Modular/BiquadCombChannel.h" xcodeResource="0"/>
       <FILE id="hEkCCY" name="ConvolutionManager.h" compile="0" resource="0"
             file="Source/ConvolutionManager.h"/>
       <FILE id="gu8Igs" name="DWmixer.h" compile="0" resource="0" file="Source/DWmixer.h"/>
@@ -36,10 +36,10 @@
             file="Source/FilterIntegration.h"/>
       <FILE id="tyGV5n" name="LateReverbManager.h" compile="0" resource="0"
             file="Source/LateReverbManager.h"/>
-      <FILE id="WWrHAb" name="MatrixOps.h" compile="0" resource="0" file="Source/MatrixOps.h"/>
-      <FILE id="MhtHJ8" name="PrimeUtil.h" compile="0" resource="0" file="Source/PrimeUtil.h"/>
+      <FILE id="WWrHAb" name="MatrixOps.h" compile="0" resource="0" file="Source/Utility/MatrixOps.h"/>
+      <FILE id="MhtHJ8" name="PrimeUtil.h" compile="0" resource="0" file="Source/Utility/PrimeUtil.h"/>
       <FILE id="FWTINd" name="SchroederAPLine.h" compile="0" resource="0"
-            file="Source/SchroederAPLine.h"/>
+            file="Source/Modular/SchroederAPLine.h"/>
     </GROUP>
     <GROUP id="{CB5125CB-D144-4860-6544-AD397705556E}" name="Source">
       <FILE id="de210X" name="ParameterManager.cpp" compile="1" resource="0"
@@ -56,23 +56,23 @@
     </GROUP>
   </MAINGROUP>
   <MODULES>
-    <MODULE id="juce_analytics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_audio_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_audio_devices" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_audio_formats" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+    <MODULE id="juce_analytics" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_audio_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_audio_devices" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_audio_formats" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
     <MODULE id="juce_audio_plugin_client" showAllCode="1" useLocalCopy="0"
-            useGlobalPath="1"/>
-    <MODULE id="juce_audio_processors" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+            useGlobalPath="0"/>
+    <MODULE id="juce_audio_processors" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
     <MODULE id="juce_audio_processors_headless" showAllCode="1" useLocalCopy="0"
-            useGlobalPath="1"/>
-    <MODULE id="juce_audio_utils" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_core" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_data_structures" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_dsp" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_events" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_graphics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_gui_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
-    <MODULE id="juce_gui_extra" showAllCode="1" useLocalCopy="0" useGlobalPath="1"/>
+            useGlobalPath="0"/>
+    <MODULE id="juce_audio_utils" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_core" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_data_structures" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_dsp" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_events" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_graphics" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_gui_basics" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
+    <MODULE id="juce_gui_extra" showAllCode="1" useLocalCopy="0" useGlobalPath="0"/>
   </MODULES>
   <JUCEOPTIONS JUCE_STRICT_REFCOUNTEDPOINTER="1" JUCE_VST3_CAN_REPLACE_VST2="0"/>
   <EXPORTFORMATS>
@@ -85,19 +85,19 @@
                        codeSigningIdentity="&quot;&quot;"/>
       </CONFIGURATIONS>
       <MODULEPATHS>
-        <MODULEPATH id="juce_analytics" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_gui_basics" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_graphics" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_events" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_core" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_data_structures" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_dsp" path="../JUCE/modules/juce_dsp"/>
-        <MODULEPATH id="juce_audio_formats" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_audio_basics" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_audio_processors" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_audio_devices" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_audio_plugin_client" path="../../../../../Documents/JUCE/modules"/>
-        <MODULEPATH id="juce_audio_utils" path="../../../../../Documents/JUCE/modules"/>
+        <MODULEPATH id="juce_analytics" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_gui_basics" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_graphics" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_events" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_core" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_data_structures" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_dsp" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_audio_formats" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_audio_basics" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_audio_processors" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_audio_devices" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_audio_plugin_client" path="../JUCE/modules"/>
+        <MODULEPATH id="juce_audio_utils" path="../JUCE/modules"/>
         <MODULEPATH id="juce_gui_extra" path="../JUCE/modules"/>
         <MODULEPATH id="juce_audio_processors_headless" path="../JUCE/modules"/>
       </MODULEPATHS>

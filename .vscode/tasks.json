@@ -1,0 +1,107 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Configure VST3 Debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--preset", "vst3-debug"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Build VST3 Debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "vst3-debug"],
+      "dependsOn": "Configure VST3 Debug",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Test VST3 Debug",
+      "type": "process",
+      "command": "ctest",
+      "args": ["--preset", "vst3-debug"],
+      "dependsOn": "Build VST3 Debug",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Configure AU Debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--preset", "au-debug"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Build AU Debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "au-debug"],
+      "dependsOn": "Configure AU Debug",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Configure AU Release",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--preset", "au-release"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Build AU Release",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "au-release"],
+      "dependsOn": "Configure AU Release",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Install AU Debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--install", "build/au-debug", "--component", "AudioUnit", "--prefix", "${env:HOME}/Library/Audio/Plug-Ins/Components"],
+      "dependsOn": "Build AU Debug",
+      "problemMatcher": []
+    },
+    {
+      "label": "Validate AU Debug",
+      "type": "process",
+      "command": "auval",
+      "args": ["-v", "aufx", "Hrb2", "LDSP"],
+      "dependsOn": "Install AU Debug",
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Configure Standalone Debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--preset", "standalone-debug"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Build Standalone Debug",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "standalone-debug"],
+      "dependsOn": "Configure Standalone Debug",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Configure Standalone Release",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--preset", "standalone-release"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Build Standalone Release",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "standalone-release"],
+      "dependsOn": "Configure Standalone Release",
+      "problemMatcher": ["$gcc"]
+    }
+  ]
+}
