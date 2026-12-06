@@ -1,0 +1,33 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug Standalone",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/standalone-debug/hybridrevjo_artefacts/Debug/Standalone/hybridrevjo",
+      "osx": {
+        "program": "${workspaceFolder}/build/standalone-debug/hybridrevjo_artefacts/Debug/Standalone/hybridrevjo.app/Contents/MacOS/hybridrevjo"
+      },
+      "windows": {
+        "program": "${workspaceFolder}/build/standalone-debug/hybridrevjo_artefacts/Debug/Standalone/hybridrevjo.exe"
+      },
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Build Standalone Debug"
+    },
+    {
+      "name": "Launch AudioPluginHost (macOS AU)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${env:JUCE_AUDIO_PLUGIN_HOST}",
+      "preLaunchTask": "Install AU Debug"
+    },
+    {
+      "name": "Attach to AudioPluginHost (macOS AU)",
+      "type": "lldb",
+      "request": "attach",
+      "program": "${env:JUCE_AUDIO_PLUGIN_HOST}",
+      "waitFor": true
+    }
+  ]
+}

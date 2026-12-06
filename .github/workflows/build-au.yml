@@ -1,6 +1,16 @@
 name: Build Audio Unit
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-au.yml'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - 'hybridrev_jo.jucer'
+      - 'scripts/update-juce.sh'
+      - 'Source/**'
+      - 'tests/AudioUnitSmoke.cpp'
   workflow_dispatch:
     inputs:
       preset:
@@ -30,26 +40,55 @@ jobs:
           command -v ninja >/dev/null || brew install ninja
           bash scripts/update-juce.sh
 
-      - name: Build AU with CMake
+      - name: Build AU and Standalone with CMake
         run: |
-          cmake --preset "$AU_PRESET" '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64'
+          cmake --preset "$AU_PRESET" '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' '-DHYBRIDREVERB2_FORMATS=AU;Standalone'
           cmake --build --preset "$AU_PRESET" --parallel 3
 
-      - name: Verify and sign the AU component
+      - name: Verify and sign the macOS bundles
         run: |
           case "$AU_PRESET" in
             au-debug) config=Debug ;;
             au-release) config=Release ;;
           esac
           bundle="build/$AU_PRESET/hybridrevjo_artefacts/$config/AU/hybridrevjo.component"
-          lipo -verify_arch arm64 x86_64 "$bundle/Contents/MacOS/hybridrevjo"
-          codesign --force --sign - "$bundle"
-          codesign --verify --strict "$bundle"
-          printf 'AU_BUNDLE=%s\n' "$bundle" >> "$GITHUB_ENV"
+          standalone="build/$AU_PRESET/hybridrevjo_artefacts/$config/Standalone/hybridrevjo.app"
+          for product in "$bundle" "$standalone"; do
+            lipo "$product/Contents/MacOS/hybridrevjo" -verify_arch arm64 x86_64
+            codesign --force --sign - "$product"
+            codesign --verify --strict "$product"
+          done
+          printf 'AU_BUNDLE=%s\nSTANDALONE_BUNDLE=%s\n' "$bundle" "$standalone" >> "$GITHUB_ENV"
 
       - name: Test AU Debug
         if: env.AU_PRESET == 'au-debug'
-        run: ctest --preset au-debug
+        run: |
+          ctest --preset au-debug
+          components="$HOME/Library/Audio/Plug-Ins/Components"
+          cmake --install "build/$AU_PRESET" --component AudioUnit --prefix "$components"
+          installed="$components/hybridrevjo.component"
+          codesign --verify --strict "$installed"
+          plutil -extract AudioComponents json -o - "$installed/Contents/Info.plist"
+          killall AudioComponentRegistrar 2>/dev/null || true
+          for attempt in {1..10}; do
+            auval -a > "$RUNNER_TEMP/audio-components.txt"
+            if grep -Eq '^[[:space:]]*aufx[[:space:]]+Hrb2[[:space:]]+LDSP[[:space:]]' "$RUNNER_TEMP/audio-components.txt"; then
+              break
+            fi
+            sleep 2
+          done
+          auval -v aufx Hrb2 LDSP
+
+      - name: Smoke-test Standalone startup
+        run: |
+          "$STANDALONE_BUNDLE/Contents/MacOS/hybridrevjo" > "$RUNNER_TEMP/standalone.log" 2>&1 &
+          app_pid=$!
+          trap 'kill "$app_pid" 2>/dev/null || true' EXIT
+          sleep 5
+          if ! kill -0 "$app_pid" 2>/dev/null; then
+            cat "$RUNNER_TEMP/standalone.log"
+            exit 1
+          fi
 
       - name: Package the component
         run: ditto -c -k --keepParent "$AU_BUNDLE" "HybridReverb2-${AU_PRESET}-macOS.zip"

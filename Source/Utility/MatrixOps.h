@@ -25,7 +25,7 @@ public:
         
     }
     
-    SignalType lastOutAtChan(unsigned int chan) const
+    SignalType lastOutAtChan(size_t chan) const
     {
         return outputVecStore[chan];
     }
@@ -234,9 +234,9 @@ private:
     void vecTick(const std::vector<SignalType>& vecIn)
     {
         clearStorage();
-        for(int m=0;m<MATDIM;m++){
-            for(int n=0;n<MATDIM;n++){
-                outputVecStore[m] += (double)vecIn[n] * matrixUse[m][n];
+        for (size_t m = 0; m < MATDIM; ++m){
+            for (size_t n = 0; n < MATDIM; ++n){
+                outputVecStore[m] += static_cast<double>(vecIn[n]) * matrixUse[m][n];
                 
             }
         }

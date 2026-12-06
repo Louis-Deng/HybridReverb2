@@ -12,17 +12,17 @@
 */
 
 #pragma once
-#include "AmpMod.h"
+#include "../Utility/AmpMod.h"
 
 /// Parameter struct for LBCF
 struct LBCFParam
 {
     /// LBCF Gain gc
-    float gc_;
+    float gc_ = 0.0f;
     /// CombFilter Delayline Length
-    float combL_;
+    float combL_ = 0.0f;
     /// CombFilter Length Modulation Addition
-    float combLModADD_;
+    float combLModADD_ = 0.0f;
     /// returns value after length modulation
     float sumCombL() const{
         return combL_+combLModADD_;
@@ -80,23 +80,10 @@ public:
     /// LBCF inject delay length in samples
     void injectComb(float inputLength, float gc)
     {
-        
-        if (delayComb_->getDelay() == 0)
-        {
-            // first time setting delay
-            delayComb_->setDelay(inputLength);
-            params_->combL_ = inputLength;
-            params_->gc_ = gc;
-            delayComb_->reset();
-        }
-        else
-        {
-            // let popSample() handle delay length changes
-            params_->combL_ = inputLength;
-            params_->gc_ = gc;
-        }
+        params_->combL_ = inputLength;
+        params_->gc_ = gc;
     }
-    
+
     void injectModAmp(float inputModAmp)
     {
         combLMod_->lModAmpAdd_ = inputModAmp;
@@ -116,7 +103,7 @@ public:
         const auto delay = juce::jlimit(1.0f, static_cast<float>(delayComb_->getMaximumDelayInSamples()),
                                        params_->sumCombL());
         oSamp_ = delayComb_->popSample(0, delay) * params_->gc_;
-        oSamp_ = biquadFilter_->processSingleSampleRaw(oSamp_);
+        oSamp_ = static_cast<SignalType>(biquadFilter_->processSingleSampleRaw(static_cast<float>(oSamp_)));
         return oSamp_;
     }
     
@@ -153,7 +140,7 @@ private:
     std::unique_ptr< AmplitudeModulationCurve> combLMod_;
     
     /// last output sample
-    SignalType oSamp_;
+    SignalType oSamp_ = 0;
     
     /// initialize LBCF once when created
     void init()

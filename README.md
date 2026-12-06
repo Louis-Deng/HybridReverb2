@@ -13,8 +13,8 @@ To build for yourself, see JUCE documentation on how to use Projucer.
 ## Build with CMake
 
 The project-root [CMakeLists.txt](CMakeLists.txt) defines the plugin targets,
-resources, and tests. [CMakePresets.json](CMakePresets.json) defines the AU and
-VST3 configurations. Run the commands below from the project root.
+resources, and tests. [CMakePresets.json](CMakePresets.json) defines AU, VST3,
+and Standalone configurations. Run the commands below from the project root.
 
 CMake uses a separate JUCE checkout at `../JUCE`. Run
 [`bash scripts/update-juce.sh`](scripts/update-juce.sh) to install or refresh it to the latest GitHub
@@ -58,13 +58,43 @@ cmake --build --preset au-debug
 ctest --preset au-debug
 ```
 
-Use the `au-release` preset for the Release component. The manual
-[Build Audio Unit workflow](.github/workflows/build-au.yml) runs these presets
-on a GitHub-hosted macOS runner and packages a universal Apple Silicon and
-Intel component.
+Use the `au-release` preset for the Release component. To install the
+Debug component for use in a DAW or with Apple's validator, run the following
+after the build completes.
+
+```sh
+cmake --install build/au-debug --component AudioUnit --prefix "$HOME/Library/Audio/Plug-Ins/Components"
+auval -v aufx Hrb2 LDSP
+```
+
+The [Build Audio Unit workflow](.github/workflows/build-au.yml) builds the AU
+and Standalone on a GitHub-hosted macOS runner, tests the Debug AU, and packages
+a universal Apple Silicon and Intel AU component.
+
+### Standalone and editor tasks
+
+Use `standalone-debug` or `standalone-release` to build the app without a DAW.
+
+```sh
+cmake --preset standalone-debug
+cmake --build --preset standalone-debug
+```
+
+Cursor and VS Code share [build and test tasks](.vscode/tasks.json) and
+[debugger configurations](.vscode/launch.json). Install CodeLLDB to use the
+debugger configurations. On macOS, set `JUCE_AUDIO_PLUGIN_HOST` to the absolute
+path of the AudioPluginHost executable before launching or attaching to it.
 
 CMake puts bundles under `build/<preset>/hybridrevjo_artefacts/<config>/`.
 
+### Source layout
+
+- `Source/IR/` holds the five embedded stereo impulse responses.
+- `Source/Modular/` holds the comb and all-pass filter stages.
+- `Source/Utility/` holds shared modulation, matrix, prime, and spectrum code.
+
+The release version is set in [hybridrev_jo.jucer](hybridrev_jo.jucer). CMake
+reads the same version, and the plugin editor displays the generated value.
 
 
 
