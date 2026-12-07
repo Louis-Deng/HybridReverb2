@@ -1,40 +1,28 @@
-# OS X temporary files
-.DS_Store
-.Trashes
+# CMake and Ninja build output
+/build/
+/build-*/
+/cmake-build-*/
+/CMakeCache.txt
+/CMakeFiles/
+/CMakeUserPresets.json
+/compile_commands.json
 
-# Editor temporary files
-*.swp
-*.lock
+# Generated VST3 UI test output
+ui-test-*/
+hybridreverb2-ui-test.mp4
 
-# Xcode temporary files
-*~.nib
+# Local JUCE checkout and Projucer output
+/JUCE/
+/Builds/
+/JuceLibraryCode/
 
-# Xcode build files
+# Xcode build output and user settings
 DerivedData/
-build/
-build-*/
-
-# Xcode private settings (window sizes, bookmarks, breakpoints, custom executables, smart groups)
-*.pbxuser
-*.mode1v3
-*.mode2v3
-*.perspectivev3
-
-# Whitelist default files
-!default.pbxuser
-!default.mode1v3
-!default.mode2v3
-!default.perspectivev3
-
-# Xcode 4 - semi-personal settings
-*.xccheckout
 xcuserdata/
 
-# Xcode 4 - Deprecated classes
-*.moved-aside
-
-# Juce related
-/JUCE/
-JuceLibraryCode/
-Builds/
-Notes.md
+# Local files and caches
+.DS_Store
+Thumbs.db
+*.swp
+__pycache__/
+/Notes.md

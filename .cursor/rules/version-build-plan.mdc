@@ -1,9 +1,0 @@
----
-description: Keep the plugin and editor versions in sync for releases
-globs: "hybridrev_jo.jucer,CMakeLists.txt"
-alwaysApply: false
----
-
-Update the project version in `hybridrev_jo.jucer` when preparing a release.
-CMake reads that version and the JUCE-generated `ProjectInfo::versionString`
-supplies the version displayed in the editor.
