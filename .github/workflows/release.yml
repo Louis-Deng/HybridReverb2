@@ -1,0 +1,186 @@
+name: Build Plug-in Release
+
+on:
+  push:
+    tags: ['release-*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      juce_commit: ${{ steps.juce.outputs.commit }}
+      juce_version: ${{ steps.juce.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify release version
+        id: version
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          version = ElementTree.parse('hybridrev_jo.jucer').getroot().attrib['version']
+          if not re.fullmatch(r'[0-9]+(?:\.[0-9]+){1,3}', version):
+              raise SystemExit(f'Invalid project version: {version}')
+
+          stamp = f'**Version {version}**'
+          if stamp not in Path('README.md').read_text().splitlines():
+              raise SystemExit(f'Update the README version to {version} before releasing.')
+
+          expected_tag = f'release-{version}'
+          if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF_NAME'] != expected_tag:
+              raise SystemExit(f'The release tag must be {expected_tag} to match the project version.')
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print(f'version={version}', file=output)
+          PY
+
+      - name: Resolve the JUCE release once for all platforms
+        id: juce
+        run: |
+          bash scripts/update-juce.sh
+          commit=$(git -C ../JUCE rev-parse HEAD)
+          version=$(git -C ../JUCE describe --tags --exact-match HEAD)
+          printf 'commit=%s\nversion=%s\n' "$commit" "$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Release (${{ matrix.platform }})
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macOS-universal
+            runner: macos-15
+          - platform: Linux-x86_64
+            runner: ubuntu-24.04
+          - platform: Windows-x64
+            runner: windows-2022
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: HybridReverb2
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: HybridReverb2
+          persist-credentials: false
+
+      - uses: actions/checkout@v4
+        with:
+          repository: juce-framework/JUCE
+          ref: ${{ needs.prepare.outputs.juce_commit }}
+          path: JUCE
+          persist-credentials: false
+
+      - name: Build, test and package macOS AU and VST3
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          command -v ninja >/dev/null || brew install ninja
+          cmake --preset au-release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' '-DHYBRIDREVERB2_FORMATS=AU;VST3'
+          cmake --build --preset au-release --parallel 3
+
+          artifacts=build/au-release/hybridrevjo_artefacts/Release
+          au="$artifacts/AU/hybridrevjo.component"
+          vst3="$artifacts/VST3/hybridrevjo.vst3"
+          test -s "$vst3/Contents/Resources/moduleinfo.json"
+          for bundle in "$au" "$vst3"; do
+            lipo "$bundle/Contents/MacOS/hybridrevjo" -verify_arch arm64 x86_64
+            codesign --force --sign - "$bundle"
+            codesign --verify --strict "$bundle"
+          done
+          ctest --test-dir build/au-release --output-on-failure --no-tests=error -R '^au-smoke$'
+
+          mkdir -p ../release
+          ditto -c -k --keepParent "$au" "../release/HybridReverb2-$VERSION-AU-macOS-universal.zip"
+          ditto -c -k --keepParent "$vst3" "../release/HybridReverb2-$VERSION-VST3-macOS-universal.zip"
+
+      - name: Build and package Linux VST3
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build zip libasound2-dev libfreetype6-dev \
+            libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev libxi-dev
+          cmake --preset vst3-release -DBUILD_TESTING=OFF
+          cmake --build --preset vst3-release --parallel 3
+
+          mkdir -p ../release
+          cd build/vst3-release/hybridrevjo_artefacts/Release/VST3
+          test -s hybridrevjo.vst3/Contents/x86_64-linux/hybridrevjo.so
+          test -s hybridrevjo.vst3/Contents/Resources/moduleinfo.json
+          zip -q -r "$GITHUB_WORKSPACE/release/HybridReverb2-$VERSION-VST3-Linux-x86_64.zip" hybridrevjo.vst3
+
+      - name: Build Windows VST3
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cmake -S . -B build/vst3-release -G 'Visual Studio 17 2022' -A x64 \
+            -DHYBRIDREVERB2_FORMATS=VST3 -DBUILD_TESTING=OFF
+          cmake --build build/vst3-release --config Release --parallel 3
+
+      - name: Package Windows VST3
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bundle = 'build/vst3-release/hybridrevjo_artefacts/Release/VST3/hybridrevjo.vst3'
+          if (!(Test-Path "$bundle/Contents/x86_64-win/hybridrevjo.vst3" -PathType Leaf) -or
+              !(Test-Path "$bundle/Contents/Resources/moduleinfo.json" -PathType Leaf)) {
+              throw 'The Windows VST3 bundle is incomplete.'
+          }
+          New-Item -ItemType Directory -Force ../release | Out-Null
+          Compress-Archive -LiteralPath $bundle -DestinationPath "../release/HybridReverb2-${env:VERSION}-VST3-Windows-x64.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.platform }}
+          path: release/*.zip
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      JUCE_VERSION: ${{ needs.prepare.outputs.juce_version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+
+      - name: Publish the GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for package in AU-macOS-universal VST3-macOS-universal VST3-Linux-x86_64 VST3-Windows-x64; do
+            test -s "release/HybridReverb2-$VERSION-$package.zip"
+          done
+          gh release create "$GITHUB_REF_NAME" release/*.zip --verify-tag \
+            --title "HybridReverb2 $VERSION" --generate-notes \
+            --notes "Built with JUCE $JUCE_VERSION. The macOS bundles use ad hoc signatures."
