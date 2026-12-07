@@ -19,6 +19,8 @@ ctest --preset vst3-debug
 
 The update script installs or refreshes the latest JUCE release in the sibling `../JUCE` checkout. To use a different checkout, pass `-DJUCE_DIR=/path/to/JUCE` when configuring.
 
+On the Debian 13 cloud workspace with read-only system directories, run `bash scripts/build-linux-workspace.sh` from the repository root. The script uses the host compiler and Python, downloads and extracts the build dependencies under `build/linux-workspace/`, then builds and runs the VST3 Debug tests without sudo. [Workspace build script](scripts/build-linux-workspace.sh)
+
 The Linux UI test captures five seconds of the editor and both output meters, sends a stereo impulse at 0:01, and records the stereo output at 48 kHz. It writes `build/vst3-debug/hybridreverb2-ui-test.mp4`, which GitHub Actions uploads as a run artifact.
 
 To run plug-in validation, install `pluginval` on your PATH or set `-DPLUGINVAL_EXECUTABLE=/path/to/pluginval` when configuring. On macOS and Windows, the VST3 test preset requires pluginval. [pluginval releases](https://github.com/Tracktion/pluginval/releases)
