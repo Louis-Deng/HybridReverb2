@@ -39,6 +39,7 @@ public:
         delayAP_->setMaximumDelayInSamples( ((int)fs_) << 1 );
         delayAP_->reset();
         apLMod_->setSR(fs_);
+        apLength.reset(fs_, ParameterSmoothing::seconds);
     }
     /// AP inject gain ga
     void injectGain(float ga)
@@ -46,9 +47,9 @@ public:
         ga_ = ga;
     }
     /// AP inject delay length in samples
-    void injectLength(float inputLength)
+    void injectLength(float inputLength, bool immediate)
     {
-        apL_ = inputLength;
+        ParameterSmoothing::setTarget(apLength, inputLength, immediate);
     }
 
     SignalType tick(SignalType input)
@@ -70,7 +71,7 @@ public:
       }
       */
         const auto delay = juce::jlimit(1.0f, static_cast<float>(delayAP_->getMaximumDelayInSamples()),
-                                       apL_ + apLMod_->tick());
+                                       apLength.getNextValue() + apLMod_->tick());
         oSamp_ = delayAP_->popSample(0, delay) - ga_ * input;
         vn_ = ga_*oSamp_ + input;
         delayAP_->pushSample(0,vn_);
@@ -84,6 +85,13 @@ public:
         return oSamp_;
     }
     
+    void clear()
+    {
+        delayAP_->reset();
+        vn_ = 0;
+        oSamp_ = 0;
+    }
+
     unsigned int pipe_id;
     
 private:
@@ -98,7 +106,7 @@ private:
     
     /// internal params
     float ga_ = 0.0f;
-    float apL_ = 0.0f;
+    juce::SmoothedValue<float> apLength { 0.0f };
     
     /// register
     SignalType vn_ = 0;
@@ -112,8 +120,8 @@ private:
         delayAP_.reset( new juce::dsp::DelayLine<SignalType,juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> );
         
         apLMod_.reset( new AmplitudeModulationCurve );
-        apLMod_->lModAmpAdd_ = 3.521f;
-        apLMod_->lModSpd_ = 1.337f;
+        apLMod_->setAmount(3.521f, true);
+        apLMod_->setRate(1.337f, true);
     }
 };
 

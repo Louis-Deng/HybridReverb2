@@ -12,7 +12,8 @@ ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state,
       decay(state.getRawParameterValue("02-t60")),
       modulationAmount(state.getRawParameterValue("03-modamp")),
       modulationRate(state.getRawParameterValue("04-modspd")),
-      damping(state.getRawParameterValue("05-damping"))
+      damping(state.getRawParameterValue("05-damping")),
+      matrixRotationSpeed(state.getRawParameterValue(matrixRotationSpeedID))
 {
 }
 
@@ -24,25 +25,28 @@ void ParameterManager::applyParametersToDSP(bool force)
         static_cast<float>(getDecayTime()),
         modulationAmount->load(std::memory_order_relaxed),
         modulationRate->load(std::memory_order_relaxed),
-        damping->load(std::memory_order_relaxed)
+        damping->load(std::memory_order_relaxed),
+        matrixRotationSpeed->load(std::memory_order_relaxed)
     };
 
     for (int channel = 0; channel < 2; ++channel)
     {
         auto& late = *lateReverbs[channel];
         if (force || current.mix != applied.mix)
-            mixers[channel]->injectProportion(current.mix);
+            mixers[channel]->injectProportion(current.mix, force);
         if (force || current.decay != applied.decay)
         {
-            late.t60ToLBCFLength(current.decay);
-            late.t60ToAPLength(current.decay);
+            late.t60ToLBCFLength(current.decay, force);
+            late.t60ToAPLength(current.decay, force);
         }
         if (force || current.modulationAmount != applied.modulationAmount)
-            late.changeModulationAmp(current.modulationAmount);
+            late.changeModulationAmp(current.modulationAmount, force);
         if (force || current.modulationRate != applied.modulationRate)
-            late.changeModulationSpd(current.modulationRate);
+            late.changeModulationSpd(current.modulationRate, force);
         if (force || current.damping != applied.damping)
-            late.changeDamping(current.damping);
+            late.changeDamping(current.damping, force);
+        if (force || current.matrixRotationSpeed != applied.matrixRotationSpeed)
+            late.setMatrixBlend(current.matrixRotationSpeed / 100.0, force);
     }
 
     if (force || current.room != applied.room)

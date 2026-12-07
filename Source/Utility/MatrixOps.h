@@ -31,7 +31,7 @@ public:
     }
     
     ///Mx1 input vector multiplied with MxM matrix, and compress output 1xM vector into a single value
-    SignalType tick(const std::vector<SignalType>& inVec)
+    SignalType tick(const std::vector<SignalType>& inVec, SignalType blend = 1)
     {
         // matrix calculation -- not used in this version
         //tinyRotateTick();
@@ -42,11 +42,14 @@ public:
         // vector mult
         vecTick(inVec);
         
-        // sum output vector into value
-        outSamp = 0.0f;
-        for (const auto value : outputVecStore)
+        // Blend identity and the full matrix before summing and storing feedback.
+        outSamp = 0;
+        const auto identityGain = static_cast<SignalType>(1) - blend;
+        for (size_t channel = 0; channel < outputVecStore.size(); ++channel)
         {
-            outSamp += value;
+            auto& output = outputVecStore[channel];
+            output = identityGain * inVec[channel] + blend * output;
+            outSamp += output;
         }
         return outSamp;
     }

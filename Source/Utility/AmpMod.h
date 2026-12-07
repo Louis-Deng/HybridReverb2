@@ -12,6 +12,7 @@
 
 #include <cmath>
 #include <random>
+#include "ParameterSmoothing.h"
 
 
 class AmplitudeModulationCurve
@@ -23,20 +24,29 @@ public:
         phaseOffset = std::uniform_real_distribution<float>(0.0f, twoPi)(generator);
     }
 
-    float lModAmpAdd_ = 0.0f; // Delay modulation in samples.
-    float lModSpd_ = 0.0f;    // Modulation rate in Hz.
+    void setAmount(float samples, bool immediate)
+    {
+        ParameterSmoothing::setTarget(amount, samples, immediate);
+    }
+
+    void setRate(float hertz, bool immediate)
+    {
+        ParameterSmoothing::setTarget(rate, hertz, immediate);
+    }
 
     void setSR(float sampleRate)
     {
         fs = sampleRate;
         phase = 0.0;
+        amount.reset(sampleRate, ParameterSmoothing::seconds);
+        rate.reset(sampleRate, ParameterSmoothing::seconds);
     }
 
     float tick()
     {
-        phase += static_cast<double>(lModSpd_) / fs;
+        phase += static_cast<double>(rate.getNextValue()) / fs;
         phase -= std::floor(phase);
-        return lModAmpAdd_ * static_cast<float>(std::sin(twoPi * phase + phaseOffset));
+        return amount.getNextValue() * static_cast<float>(std::sin(twoPi * phase + phaseOffset));
     }
 
 private:
@@ -44,4 +54,6 @@ private:
     float fs = 48000.0f;
     double phase = 0.0;
     float phaseOffset = 0.0f;
+    juce::SmoothedValue<float> amount { 0.0f };
+    juce::SmoothedValue<float> rate { 0.0f };
 };

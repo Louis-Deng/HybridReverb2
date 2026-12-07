@@ -76,6 +76,10 @@ private:
     juce::Slider dampSet;
     juce::Label dampSetLabel;
     std::unique_ptr<SliderAttachment> dampSetAtt;
+
+    juce::Slider matrixRotationSpeed;
+    juce::Label matrixRotationSpeedLabel;
+    std::unique_ptr<SliderAttachment> matrixRotationSpeedAtt;
         
     /// LBCF 16-channel
     /*

@@ -69,7 +69,7 @@ HybridrevjoAudioProcessorEditor::HybridrevjoAudioProcessorEditor
     modAmp.setTextBoxStyle(juce::Slider::TextBoxRight, true, 120, 20);
     modAmpLabel.setText  ("Modulation Amount", juce::dontSendNotification);
     modAmpLabel.attachToComponent(&modAmp, true);
-    modAmp.setBounds     (getWidth()-200, 90, 180, 60 );
+    modAmp.setBounds     (getWidth()-200, 85, 180, 50 );
     modAmp.addListener(this);
     modAmpAtt.reset (new SliderAttachment (valueTreeState, "03-modamp", modAmp));
     
@@ -80,7 +80,7 @@ HybridrevjoAudioProcessorEditor::HybridrevjoAudioProcessorEditor
     modSpd.setTextBoxStyle(juce::Slider::TextBoxRight, true, 120, 20);
     modSpdLabel.setText  ("Modulation Rate", juce::dontSendNotification);
     modSpdLabel.attachToComponent(&modSpd, true);
-    modSpd.setBounds     (getWidth()-200, 150, 180, 60 );
+    modSpd.setBounds     (getWidth()-200, 137, 180, 50 );
     modSpd.addListener(this);
     modSpdAtt.reset (new SliderAttachment (valueTreeState, "04-modspd", modSpd));
     
@@ -109,9 +109,20 @@ HybridrevjoAudioProcessorEditor::HybridrevjoAudioProcessorEditor
     dampSet.setTextBoxStyle(juce::Slider::TextBoxRight, true, 120, 20);
     dampSetLabel.setText  ("Damping", juce::dontSendNotification);
     dampSetLabel.attachToComponent(&dampSet, true);
-    dampSet.setBounds     (getWidth()-200, 210, 180, 60 );
+    dampSet.setBounds     (getWidth()-200, 189, 180, 50 );
     dampSet.addListener(this);
     dampSetAtt.reset (new SliderAttachment (valueTreeState, "05-damping", dampSet));
+
+    matrixRotationSpeed.setSliderStyle(juce::Slider::RotaryVerticalDrag);
+    matrixRotationSpeed.setTextBoxStyle(juce::Slider::TextBoxRight, false, 120, 20);
+    matrixRotationSpeed.setTitle("Matrix Rotation Speed");
+    addAndMakeVisible(matrixRotationSpeed);
+    addAndMakeVisible(matrixRotationSpeedLabel);
+    matrixRotationSpeedLabel.setText("Matrix Rotation Speed", juce::dontSendNotification);
+    matrixRotationSpeedLabel.attachToComponent(&matrixRotationSpeed, true);
+    matrixRotationSpeed.setBounds(getWidth() - 200, 241, 180, 50);
+    matrixRotationSpeedAtt = std::make_unique<SliderAttachment>(
+        valueTreeState, ParameterManager::matrixRotationSpeedID, matrixRotationSpeed);
     
     
 }

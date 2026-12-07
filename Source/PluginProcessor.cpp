@@ -56,7 +56,14 @@ HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
                                                          8.5f,
                                                          juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (auto x, auto) { return juce::String(x)+" atten";
                                                         })
-                                                         )
+                                                         ),
+        std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { ParameterManager::matrixRotationSpeedID, 6 },
+            "Matrix Rotation Speed",
+            juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f),
+            ParameterManager::defaultMatrixRotationSpeed,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+                [](float value, int) { return juce::String(value, 1) + " %"; }))
       }//4th item parenthesis
                   )//parameters parenthesis
 {
@@ -143,10 +150,16 @@ void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 {
     const auto blockSize = juce::jmax(1, samplesPerBlock);
     drySamples.setSize(2, blockSize);
+    roomFadeHalfSamples = juce::jmax(1, juce::roundToInt(sampleRate * ParameterSmoothing::seconds * 0.5));
+    roomWetGain.reset(roomFadeHalfSamples);
+    roomWetGain.setCurrentAndTargetValue(1.0f);
+    roomFadeRemaining = 0;
+    for (auto& mixer : mDWM)
+        mixer->prepare(sampleRate);
     for (auto& late : mLatRev)
         late->setSamplingRate(static_cast<float>(sampleRate));
 
-    // JUCE installs the initial room synchronously when it is loaded before prepare().
+    // Apply the restored settings immediately before processing begins.
     parameterManager->applyParametersToDSP(true);
     mConMan->prepare(sampleRate, blockSize, getTotalNumOutputChannels());
 }
@@ -165,6 +178,28 @@ bool HybridrevjoAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
             && output == juce::AudioChannelSet::stereo());
 }
 
+void HybridrevjoAudioProcessor::updateRoomTransition()
+{
+    if (roomFadeRemaining > 0)
+        return;
+
+    if (roomWetGain.getTargetValue() == 0.0f)
+    {
+        // Replace the IR and clear the old reverb state at the silent midpoint.
+        if (mConMan->applyPendingRoomChange())
+            for (auto& late : mLatRev)
+                late->clear();
+
+        roomWetGain.setTargetValue(1.0f);
+        roomFadeRemaining = roomFadeHalfSamples;
+    }
+    else if (mConMan->hasPendingRoomChange())
+    {
+        roomWetGain.setTargetValue(0.0f);
+        roomFadeRemaining = roomFadeHalfSamples;
+    }
+}
+
 void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
@@ -181,7 +216,10 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     auto wet = juce::dsp::AudioBlock<float>(buffer).getSubsetChannelBlock(0, outputChannels);
     for (int offset = 0; offset < buffer.getNumSamples();)
     {
-        const auto count = juce::jmin(blockSize, buffer.getNumSamples() - offset);
+        updateRoomTransition();
+        auto count = juce::jmin(blockSize, buffer.getNumSamples() - offset);
+        if (roomFadeRemaining > 0)
+            count = juce::jmin(count, roomFadeRemaining);
         for (int channel = 0; channel < inputChannels; ++channel)
             drySamples.copyFrom(channel, 0, buffer, channel, offset, count);
 
@@ -193,11 +231,18 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         mConMan->processBlock(wetChunk);
 
         for (int channel = 0; channel < outputChannels; ++channel)
+            mLatRev[channel]->processBuffer(wetChunk.getChannelPointer(channel), count);
+
+        if (roomFadeRemaining > 0)
         {
-            auto* wetSamples = wetChunk.getChannelPointer(channel);
+            wetChunk.multiplyBy(roomWetGain);
+            roomFadeRemaining -= count;
+        }
+
+        for (int channel = 0; channel < outputChannels; ++channel)
+        {
             const auto* dry = drySamples.getReadPointer(inputChannels == 1 ? 0 : channel);
-            mLatRev[channel]->processBuffer(wetSamples, count);
-            mDWM[channel]->processBuffer(dry, wetSamples, count);
+            mDWM[channel]->processBuffer(dry, wetChunk.getChannelPointer(channel), count);
         }
         offset += count;
     }
@@ -227,7 +272,18 @@ void HybridrevjoAudioProcessor::setStateInformation (const void* data, int sizeI
 {
     if (const auto xml = getXmlFromBinary(data, sizeInBytes))
         if (xml->hasTagName(parameterStateType))
-            parameters.replaceState(juce::ValueTree::fromXml(*xml));
+        {
+            auto state = juce::ValueTree::fromXml(*xml);
+            if (!state.getChildWithProperty("id", ParameterManager::matrixRotationSpeedID).isValid())
+            {
+                // Presets saved before this parameter used the full feedback matrix.
+                juce::ValueTree matrixState("PARAM");
+                matrixState.setProperty("id", ParameterManager::matrixRotationSpeedID, nullptr);
+                matrixState.setProperty("value", ParameterManager::defaultMatrixRotationSpeed, nullptr);
+                state.appendChild(matrixState, nullptr);
+            }
+            parameters.replaceState(state);
+        }
 }
 
 //==============================================================================

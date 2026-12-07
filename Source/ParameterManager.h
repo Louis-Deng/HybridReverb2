@@ -9,6 +9,9 @@
 class ParameterManager
 {
 public:
+    static constexpr auto matrixRotationSpeedID = "06-matrix-speed";
+    static constexpr float defaultMatrixRotationSpeed = 100.0f;
+
     ParameterManager(juce::AudioProcessorValueTreeState& state,
                      DWmixer<double>& mixerLeft, DWmixer<double>& mixerRight,
                      LateReverbManager<double>& lateLeft, LateReverbManager<double>& lateRight,
@@ -28,6 +31,7 @@ private:
     const std::atomic<float>* const modulationAmount;
     const std::atomic<float>* const modulationRate;
     const std::atomic<float>* const damping;
+    const std::atomic<float>* const matrixRotationSpeed;
 
     struct Values
     {
@@ -37,6 +41,7 @@ private:
         float modulationAmount;
         float modulationRate;
         float damping;
+        float matrixRotationSpeed;
     };
 
     Values applied {};

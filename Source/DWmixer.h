@@ -12,19 +12,32 @@
 
 #pragma once
 
+#include "Utility/ParameterSmoothing.h"
+
 template <typename SignalType>
 class DWmixer
 {
 public:
-    void processBuffer(const float* dryBuffer, float* wetBuffer, int numSamples) const
+    void prepare(double sampleRate)
     {
-        const auto dryGain = static_cast<SignalType>(1.0) - proportion;
-        for (int sample = 0; sample < numSamples; ++sample)
-            wetBuffer[sample] = static_cast<float>(dryGain * dryBuffer[sample] + proportion * wetBuffer[sample]);
+        proportion.reset(sampleRate, ParameterSmoothing::seconds);
     }
 
-    void injectProportion(SignalType input) { proportion = input; }
+    void processBuffer(const float* dryBuffer, float* wetBuffer, int numSamples)
+    {
+        for (int sample = 0; sample < numSamples; ++sample)
+        {
+            const auto wetGain = proportion.getNextValue();
+            const auto dryGain = static_cast<SignalType>(1) - wetGain;
+            wetBuffer[sample] = static_cast<float>(dryGain * dryBuffer[sample] + wetGain * wetBuffer[sample]);
+        }
+    }
+
+    void injectProportion(SignalType input, bool immediate)
+    {
+        ParameterSmoothing::setTarget(proportion, input, immediate);
+    }
 
 private:
-    SignalType proportion = 0;
+    juce::SmoothedValue<SignalType> proportion { 0 };
 };

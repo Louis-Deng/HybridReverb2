@@ -49,8 +49,21 @@ public:
         fs_scale_ = samplingRate/48e3f;
         pArr.prepare(static_cast<unsigned int>(2.0f * samplingRate));
         fdnMat->clearStorage();
+        matrixBlend.reset(samplingRate, ParameterSmoothing::seconds);
     }
     
+    void clear()
+    {
+        for (auto& comb : lbcfCH)
+            comb->clearLBCF();
+        for (auto& allPass : apCH)
+            allPass->clear();
+        fdnMat->clearStorage();
+        std::fill(x_matIn_.begin(), x_matIn_.end(), SignalType{});
+        x_pipethru_ = 0;
+        outSamp_ = 0;
+    }
+
     /// process buffered input (R+W Permission): apply sample-wise tick calculation, and replace buffer with output.
     void processBuffer(float *buffer, int numSamps)
     {
@@ -61,7 +74,7 @@ public:
     }
     
     /// sets all 16 LBCF delay line lengths, call this only after prepareToPlay(); aka after fs has been set
-    void t60ToLBCFLength(float t60)
+    void t60ToLBCFLength(float t60, bool immediate)
     {
         // force brickwall t_60 values
         if (t60<0.17)  t60 = 0.17;
@@ -98,7 +111,7 @@ public:
             lbcfGcs_[i] = std::pow(10.0f, -3.0f * lbcfLengths_[i] / t60insamp);
             if (std::abs(lbcfGcs_[i])>1.0f) lbcfGcs_[i] = lbcfGcs_[i]/std::abs(lbcfGcs_[i]);  //shouldn't happen, but just in case it feeds back over 1.
             // inject two parameters
-            lbcfCH[i]->injectComb(lbcfLengths_[i],lbcfGcs_[i]);
+            lbcfCH[i]->injectComb(lbcfLengths_[i], lbcfGcs_[i], immediate);
             
             //DBG("LBCF ch." << juce::String(i) << " length set to " << juce::String(lbcfLengths_[i]));
             //DBG("LBCF ch." << juce::String(i) << " g_c set to " << juce::String(lbcfGcs_[i]));
@@ -124,7 +137,7 @@ public:
          */
     }
     
-    void t60ToAPLength(float t60)
+    void t60ToAPLength(float t60, bool immediate)
     {
         // force brickwall t_60 values
         if (t60<0.17)  t60 = 0.17f;
@@ -149,7 +162,7 @@ public:
         for (int i=0;i<APCASC;i++)
         {
             apLengths_[i] = static_cast<float>(pArr.closestPrime(apLRatios_[i] * maxLength));
-            apCH[i]->injectLength(apLengths_[i]);
+            apCH[i]->injectLength(apLengths_[i], immediate);
             //DBG("AP ch." << juce::String(i) << " set to " << juce::String(apLengths_[i]));
         }
         //DBG("************************************************");
@@ -163,33 +176,34 @@ public:
         return exclVec;
     }
     
-    void changeModulationAmp(float modAmp)
+    void changeModulationAmp(float modAmp, bool immediate)
     {
         for (int i=0;i<MATDIM;i++)
         {
-            lbcfCH[i]->injectModAmp(modAmp);
+            lbcfCH[i]->injectModAmp(modAmp, immediate);
         }
     }
     
-    void changeModulationSpd(float modSpd)
+    void changeModulationSpd(float modSpd, bool immediate)
     {
         for (int i=0;i<MATDIM;i++)
         {
-            lbcfCH[i]->injectModSpd(modSpd);
+            lbcfCH[i]->injectModSpd(modSpd, immediate);
         }
     }
     
-    void changeDamping(float dampFactor)
+    void setMatrixBlend(SignalType blend, bool immediate)
+    {
+        ParameterSmoothing::setTarget(matrixBlend, blend, immediate);
+    }
+
+    void changeDamping(float dampFactor, bool immediate)
     {
         //dF = 0~10, damping = 2000~800, logN scale
         //y = -8332.31 log(0.0906911 (x+1))
         baseLPfreq_ = -500.438869709*std::log(dampFactor + 1.0f)+2000;
         for (int i=0;i<MATDIM;i++)
         {
-            //DBG("set LBCF channel with LP = " + juce::String(baseLPfreq_*std::pow(10.0f, biasLPexponents_[i])));
-            //if (i%2==0) lbcfCH[i]->injectBiquadFreq(baseLPfreq_,1);
-            //if (i%2==1) lbcfCH[i]->injectBiquadFreq(baseLPfreq_,2);
-            
             // clamp the base LP freq with tilt based on actual SR vs 48000Hz
             float specificLPfreq = baseLPfreq_*std::pow(10.0f, biasLPexponents_[i])*fs_scale_;
             
@@ -200,7 +214,7 @@ public:
                 specificLPfreq /= 8.0f;
             }
             
-            lbcfCH[i]->injectBiquadFreq(specificLPfreq,1);
+            lbcfCH[i]->setLowPassCutoff(specificLPfreq, immediate);
         }
     }
     
@@ -223,6 +237,7 @@ private:
     std::vector<float> biasLPexponents_ = std::vector<float>(MATDIM);
     
     std::unique_ptr< matrixOperation<SignalType> > fdnMat;
+    juce::SmoothedValue<SignalType> matrixBlend { 1 };
     
     std::vector<float> apLengths_ = std::vector<float>(APCASC);
     std::vector<float> apLRatios_ = std::vector<float>(APCASC);
@@ -288,7 +303,7 @@ private:
         }
         
         // matrix to correction
-        x_pipethru_ = fdnMat->tick(x_matIn_);
+        x_pipethru_ = fdnMat->tick(x_matIn_, matrixBlend.getNextValue());
         
         // correction to AP
         

@@ -14,21 +14,6 @@
 #pragma once
 #include "../Utility/AmpMod.h"
 
-/// Parameter struct for LBCF
-struct LBCFParam
-{
-    /// LBCF Gain gc
-    float gc_ = 0.0f;
-    /// CombFilter Delayline Length
-    float combL_ = 0.0f;
-    /// CombFilter Length Modulation Addition
-    float combLModADD_ = 0.0f;
-    /// returns value after length modulation
-    float sumCombL() const{
-        return combL_+combLModADD_;
-    }
-};
-
 template <typename SignalType>
 class BiquadCombChannel
 {
@@ -55,58 +40,63 @@ public:
         biquadFilter_->reset();
 
         combLMod_->setSR(fs_);
+        combLength.reset(fs_, ParameterSmoothing::seconds);
+        combGain.reset(fs_, ParameterSmoothing::seconds);
+        dampingBlend.reset(fs_, ParameterSmoothing::seconds);
     }
     
-    void injectBiquadFreq(float freq, char filterType)
+    void setLowPassCutoff(float frequency, bool immediate)
     {
-        switch (filterType)
+        dampingTarget = juce::IIRCoefficients::makeLowPass(fs_, frequency);
+        if (immediate)
         {
-            case 1: 
-                //DBG("attempting to set freq for biquad at " + juce::String(freq) + " LP");
-                biquadCoeffs_ = juce::IIRCoefficients::makeLowPass(fs_,freq);
-                break;
-            case 2: 
-                //DBG("attempting to set freq for biquad at " + juce::String(freq) + " HP");
-                biquadCoeffs_ = juce::IIRCoefficients::makeHighPass(fs_,freq);
-                break;
-            default: 
-                break;
+            biquadFilter_->setCoefficients(dampingTarget);
+            dampingBlend.setCurrentAndTargetValue(1.0f);
+            return;
         }
-        biquadFilter_->setCoefficients(biquadCoeffs_);
-        //biquadFilter_->reset();
-        
-    }
-    
-    /// LBCF inject delay length in samples
-    void injectComb(float inputLength, float gc)
-    {
-        params_->combL_ = inputLength;
-        params_->gc_ = gc;
+
+        dampingStart = biquadFilter_->getCoefficients();
+        dampingBlend.setCurrentAndTargetValue(0.0f);
+        dampingBlend.setTargetValue(1.0f);
     }
 
-    void injectModAmp(float inputModAmp)
+    void injectComb(float inputLength, float gain, bool immediate)
     {
-        combLMod_->lModAmpAdd_ = inputModAmp;
+        ParameterSmoothing::setTarget(combLength, inputLength, immediate);
+        ParameterSmoothing::setTarget(combGain, gain, immediate);
     }
-    
-    void injectModSpd(float inputModSpd)
+
+    void injectModAmp(float amount, bool immediate)
     {
-        combLMod_->lModSpd_ = inputModSpd;
+        combLMod_->setAmount(amount, immediate);
     }
-    
-    /// Sample-wise tick function
-    SignalType tick(SignalType iSamp)
+
+    void injectModSpd(float rate, bool immediate)
     {
-        params_->combLModADD_ = combLMod_->tick();  // Delay Modulation
-        // push and pop!
-        delayComb_->pushSample(0,iSamp);
+        combLMod_->setRate(rate, immediate);
+    }
+
+    SignalType tick(SignalType input)
+    {
+        delayComb_->pushSample(0, input);
         const auto delay = juce::jlimit(1.0f, static_cast<float>(delayComb_->getMaximumDelayInSamples()),
-                                       params_->sumCombL());
-        oSamp_ = delayComb_->popSample(0, delay) * params_->gc_;
-        oSamp_ = static_cast<SignalType>(biquadFilter_->processSingleSampleRaw(static_cast<float>(oSamp_)));
+                                       combLength.getNextValue() + combLMod_->tick());
+        const auto delayed = static_cast<float>(delayComb_->popSample(0, delay) * combGain.getNextValue());
+
+        if (dampingBlend.isSmoothing())
+        {
+            const auto mix = dampingBlend.getNextValue();
+            juce::IIRCoefficients coefficients;
+            for (size_t i = 0; i < std::size(coefficients.coefficients); ++i)
+                coefficients.coefficients[i] = (1.0f - mix) * dampingStart.coefficients[i]
+                                             + mix * dampingTarget.coefficients[i];
+            biquadFilter_->setCoefficients(coefficients);
+        }
+
+        oSamp_ = static_cast<SignalType>(biquadFilter_->processSingleSampleRaw(delayed));
         return oSamp_;
     }
-    
+
     /// Returns last output sample
     SignalType lastOut() const
     {
@@ -118,6 +108,7 @@ public:
     {
         delayComb_->reset();
         biquadFilter_->reset();
+        oSamp_ = 0;
     }
     
     /// int channel id
@@ -132,11 +123,13 @@ private:
     juce::dsp::ProcessSpec delayDefaultProcess_;
     
     /// Biquad Filter
-    std::unique_ptr< juce::IIRFilter > biquadFilter_;
-    juce::IIRCoefficients biquadCoeffs_;
-    
-    /// Internal Param Struct
-    std::unique_ptr< LBCFParam > params_;
+    std::unique_ptr<juce::SingleThreadedIIRFilter> biquadFilter_;
+    juce::IIRCoefficients dampingStart;
+    juce::IIRCoefficients dampingTarget;
+    juce::SmoothedValue<float> dampingBlend { 1.0f };
+
+    juce::SmoothedValue<float> combLength { 0.0f };
+    juce::SmoothedValue<float> combGain { 0.0f };
     std::unique_ptr< AmplitudeModulationCurve> combLMod_;
     
     /// last output sample
@@ -147,10 +140,8 @@ private:
     {
         delayComb_.reset( new juce::dsp::DelayLine<SignalType,juce::dsp::DelayLineInterpolationTypes::Lagrange3rd> );
                 
-        biquadFilter_.reset( new juce::IIRFilter() );
+        biquadFilter_ = std::make_unique<juce::SingleThreadedIIRFilter>();
         biquadFilter_->reset();
-        
-        params_.reset( new LBCFParam );
         
         combLMod_.reset( new AmplitudeModulationCurve );
     }

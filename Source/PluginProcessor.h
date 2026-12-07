@@ -50,10 +50,15 @@ public:
     //==============================================================================
     
 private:
+    void updateRoomTransition();
+
     std::unique_ptr<ConvolutionManager<float>> mConMan;
     std::unique_ptr<LateReverbManager<double>> mLatRev[2];
     std::unique_ptr<DWmixer<double>> mDWM[2];
     juce::AudioBuffer<float> drySamples;
+    juce::SmoothedValue<float> roomWetGain { 1.0f };
+    int roomFadeHalfSamples = 1;
+    int roomFadeRemaining = 0;
     juce::AudioProcessorValueTreeState parameters;
     std::unique_ptr<ParameterManager> parameterManager;
 
