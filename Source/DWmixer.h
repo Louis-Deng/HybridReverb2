@@ -28,10 +28,13 @@ public:
         for (int sample = 0; sample < numSamples; ++sample)
         {
             const auto wetGain = proportion.getNextValue();
-            const auto dryGain = static_cast<SignalType>(1) - wetGain;
+            // Above unity, boost the wet signal without adding an inverted dry signal.
+            const auto dryGain = juce::jmax(SignalType{}, static_cast<SignalType>(1) - wetGain);
             wetBuffer[sample] = static_cast<float>(dryGain * dryBuffer[sample] + wetGain * wetBuffer[sample]);
         }
     }
+
+    juce::SmoothedValue<SignalType> wetGainSmoother() const noexcept { return proportion; }
 
     void injectProportion(SignalType input, bool immediate)
     {

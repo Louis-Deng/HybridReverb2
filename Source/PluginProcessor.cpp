@@ -4,6 +4,30 @@
 namespace
 {
 const juce::Identifier parameterStateType("PVT");
+
+auto makePercentParameter(const char* id, const char* name,
+                          juce::NormalisableRange<float> range, float defaultValue, int version = 7)
+{
+    return std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { id, version }, name,
+        range, defaultValue,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+            [](float value, int) { return juce::String(value, 1) + " %"; }));
+}
+
+juce::NormalisableRange<float> makeBleedDelayRange()
+{
+    juce::NormalisableRange<float> range { 0.0f, StereoBleed::maxDelayPercent, 0.1f };
+    range.setSkewForCentre(ParameterManager::defaultBleedDelay);
+    return range;
+}
+
+juce::NormalisableRange<float> makeStageMixRange()
+{
+    juce::NormalisableRange<float> range { 0.0f, 150.0f, 0.1f };
+    range.setSkewForCentre(ParameterManager::defaultStageMix);
+    return range;
+}
 }
 
 HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
@@ -63,7 +87,15 @@ HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
             juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f),
             ParameterManager::defaultMatrixRotationSpeed,
             juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-                [](float value, int) { return juce::String(value, 1) + " %"; }))
+                [](float value, int) { return juce::String(value, 1) + " %"; })),
+        makePercentParameter(ParameterManager::stereoBleedID, "Stereo Bleed", { 0.0f, 50.0f, 0.1f },
+                             ParameterManager::defaultStereoBleed),
+        makePercentParameter(ParameterManager::bleedDelayID, "Bleed Delay", makeBleedDelayRange(),
+                             ParameterManager::defaultBleedDelay),
+        makePercentParameter(ParameterManager::earlyReflectionsMixID, "Early Reflections Mix",
+                             makeStageMixRange(), ParameterManager::defaultStageMix, 8),
+        makePercentParameter(ParameterManager::lateReverbMixID, "Late Reverb Mix",
+                             makeStageMixRange(), ParameterManager::defaultStageMix, 9)
       }//4th item parenthesis
                   )//parameters parenthesis
 {
@@ -118,7 +150,8 @@ bool HybridrevjoAudioProcessor::isMidiEffect() const
 double HybridrevjoAudioProcessor::getTailLengthSeconds() const
 {
     // Allow for both the feedback network and the cascaded all-pass decay.
-    return mConMan->getLongestIRSeconds() + 2.0 * parameterManager->getDecayTime();
+    const auto maxBleedDelay = mConMan->getLongestRT60Seconds() * StereoBleed::maxDelayPercent / 100.0;
+    return mConMan->getLongestIRSeconds() + 2.0 * parameterManager->getDecayTime() + maxBleedDelay;
 }
 
 int HybridrevjoAudioProcessor::getNumPrograms()
@@ -150,6 +183,8 @@ void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 {
     const auto blockSize = juce::jmax(1, samplesPerBlock);
     drySamples.setSize(2, blockSize);
+    reverbMeters.prepare(sampleRate, getTotalNumOutputChannels());
+    lateBypassSamples.setSize(2, blockSize);
     roomFadeHalfSamples = juce::jmax(1, juce::roundToInt(sampleRate * ParameterSmoothing::seconds * 0.5));
     roomWetGain.reset(roomFadeHalfSamples);
     roomWetGain.setCurrentAndTargetValue(1.0f);
@@ -162,11 +197,25 @@ void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
     // Apply the restored settings immediately before processing begins.
     parameterManager->applyParametersToDSP(true);
     mConMan->prepare(sampleRate, blockSize, getTotalNumOutputChannels());
+    for (auto& mixer : earlyReflectionsMix)
+    {
+        mixer.prepare(sampleRate);
+        mixer.injectProportion(parameterManager->getEarlyReflectionsMix(), true);
+    }
+    for (auto& mixer : lateReverbMix)
+    {
+        mixer.prepare(sampleRate);
+        mixer.injectProportion(parameterManager->getLateReverbMix(), true);
+    }
+    stereoBleed.prepare(sampleRate, mConMan->getLongestRT60Seconds(), parameterManager->getStereoBleedGain(),
+                        mConMan->getActiveRT60Seconds(), parameterManager->getBleedDelayPercent());
 }
 
 void HybridrevjoAudioProcessor::releaseResources()
 {
     drySamples.setSize(0, 0);
+    lateBypassSamples.setSize(0, 0);
+    reverbMeters.reset();
 }
 
 bool HybridrevjoAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
@@ -178,7 +227,7 @@ bool HybridrevjoAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
             && output == juce::AudioChannelSet::stereo());
 }
 
-void HybridrevjoAudioProcessor::updateRoomTransition()
+void HybridrevjoAudioProcessor::updateRoomTransition(float bleedDelayPercent)
 {
     if (roomFadeRemaining > 0)
         return;
@@ -187,8 +236,11 @@ void HybridrevjoAudioProcessor::updateRoomTransition()
     {
         // Replace the IR and clear the old reverb state at the silent midpoint.
         if (mConMan->applyPendingRoomChange())
+        {
             for (auto& late : mLatRev)
                 late->clear();
+            stereoBleed.reset(stereoBleed.delayInSamples(mConMan->getActiveRT60Seconds(), bleedDelayPercent));
+        }
 
         roomWetGain.setTargetValue(1.0f);
         roomFadeRemaining = roomFadeHalfSamples;
@@ -213,11 +265,22 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     }
 
     parameterManager->applyParametersToDSP();
+    const auto earlyMix = parameterManager->getEarlyReflectionsMix();
+    for (auto& mixer : earlyReflectionsMix)
+        mixer.injectProportion(earlyMix, false);
+    const auto lateMix = parameterManager->getLateReverbMix();
+    for (auto& mixer : lateReverbMix)
+        mixer.injectProportion(lateMix, false);
+    const bool meter = reverbMeters.beginBlock(earlyMix, lateMix);
+    const auto bleedGain = parameterManager->getStereoBleedGain();
+    const auto bleedDelayPercent = parameterManager->getBleedDelayPercent();
     auto wet = juce::dsp::AudioBlock<float>(buffer).getSubsetChannelBlock(0, outputChannels);
     for (int offset = 0; offset < buffer.getNumSamples();)
     {
-        updateRoomTransition();
+        updateRoomTransition(bleedDelayPercent);
         auto count = juce::jmin(blockSize, buffer.getNumSamples() - offset);
+        if (meter)
+            count = juce::jmin(count, reverbMeters.samplesRemaining());
         if (roomFadeRemaining > 0)
             count = juce::jmin(count, roomFadeRemaining);
         for (int channel = 0; channel < inputChannels; ++channel)
@@ -231,7 +294,34 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         mConMan->processBlock(wetChunk);
 
         for (int channel = 0; channel < outputChannels; ++channel)
-            mLatRev[channel]->processBuffer(wetChunk.getChannelPointer(channel), count);
+        {
+            const auto* dry = drySamples.getReadPointer(inputChannels == 1 ? 0 : channel);
+            auto* early = wetChunk.getChannelPointer(channel);
+            if (meter)
+            {
+                auto& accumulator = reverbMeters.accumulator(channel);
+                auto gain = earlyReflectionsMix[channel].wetGainSmoother();
+                for (int i = 0; i < count; ++i)
+                    accumulator.add(ReverbMeterState::early, early[i] * gain.getNextValue());
+            }
+            earlyReflectionsMix[channel].processBuffer(dry, early, count);
+            lateBypassSamples.copyFrom(channel, 0, early, count);
+            if (meter)
+                mLatRev[channel]->processMeteredBuffer(early, count, reverbMeters.accumulator(channel),
+                                                      lateReverbMix[channel].wetGainSmoother());
+            else
+                mLatRev[channel]->processBuffer(early, count);
+        }
+        if (meter)
+            reverbMeters.finishChunk(count, outputChannels);
+
+        if (outputChannels == 2)
+            stereoBleed.process(wetChunk, bleedGain,
+                                stereoBleed.delayInSamples(mConMan->getActiveRT60Seconds(), bleedDelayPercent));
+
+        for (int channel = 0; channel < outputChannels; ++channel)
+            lateReverbMix[channel].processBuffer(lateBypassSamples.getReadPointer(channel),
+                                               wetChunk.getChannelPointer(channel), count);
 
         if (roomFadeRemaining > 0)
         {
@@ -274,14 +364,22 @@ void HybridrevjoAudioProcessor::setStateInformation (const void* data, int sizeI
         if (xml->hasTagName(parameterStateType))
         {
             auto state = juce::ValueTree::fromXml(*xml);
-            if (!state.getChildWithProperty("id", ParameterManager::matrixRotationSpeedID).isValid())
+            const auto addMissingParameter = [&state](const char* id, float value)
             {
-                // Presets saved before this parameter used the full feedback matrix.
-                juce::ValueTree matrixState("PARAM");
-                matrixState.setProperty("id", ParameterManager::matrixRotationSpeedID, nullptr);
-                matrixState.setProperty("value", ParameterManager::defaultMatrixRotationSpeed, nullptr);
-                state.appendChild(matrixState, nullptr);
-            }
+                if (state.getChildWithProperty("id", id).isValid())
+                    return;
+
+                juce::ValueTree parameter("PARAM");
+                parameter.setProperty("id", id, nullptr);
+                parameter.setProperty("value", value, nullptr);
+                state.appendChild(parameter, nullptr);
+            };
+            addMissingParameter(ParameterManager::matrixRotationSpeedID, ParameterManager::defaultMatrixRotationSpeed);
+            // Preserve the sound of sessions saved before stereo bleed was introduced.
+            addMissingParameter(ParameterManager::stereoBleedID, 0.0f);
+            addMissingParameter(ParameterManager::bleedDelayID, ParameterManager::defaultBleedDelay);
+            addMissingParameter(ParameterManager::earlyReflectionsMixID, 100.0f);
+            addMissingParameter(ParameterManager::lateReverbMixID, 100.0f);
             parameters.replaceState(state);
         }
 }

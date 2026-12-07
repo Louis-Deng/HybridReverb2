@@ -76,12 +76,16 @@ public:
         combLMod_->setRate(rate, immediate);
     }
 
-    SignalType tick(SignalType input)
+    template<bool Meter = false>
+    SignalType tick(SignalType input, float* tap = nullptr)
     {
         delayComb_->pushSample(0, input);
         const auto delay = juce::jlimit(1.0f, static_cast<float>(delayComb_->getMaximumDelayInSamples()),
                                        combLength.getNextValue() + combLMod_->tick());
-        const auto delayed = static_cast<float>(delayComb_->popSample(0, delay) * combGain.getNextValue());
+        const auto delayOutput = delayComb_->popSample(0, delay);
+        if constexpr (Meter)
+            *tap = static_cast<float>(delayOutput);
+        const auto delayed = static_cast<float>(delayOutput * combGain.getNextValue());
 
         if (dampingBlend.isSmoothing())
         {

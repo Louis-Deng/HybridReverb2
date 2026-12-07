@@ -23,6 +23,8 @@ On the Debian 13 cloud workspace with read-only system directories, run `bash sc
 
 The Linux UI test captures five seconds of the editor and both output meters, sends a stereo impulse at 0:01, and records the stereo output at 48 kHz. It writes `build/vst3-debug/hybridreverb2-ui-test.mp4`, which GitHub Actions uploads as a run artifact.
 
+The Linux Debug DSP checks drive the VST3 through its host parameters and report median audio-thread CPU time per sample and p99 callback latency as a percentage of the block deadline. Run them headlessly with `ctest --preset vst3-debug -L dsp -V`. Each knob and room-tail layout has its own CTest entry. To run one, use `ctest --preset vst3-debug -R "^vst3-dsp-bleed-delay$" -V`. Timing is report-only by default. On a dedicated runner, append an explicit p99 budget (in percent) to the test host command printed by CTest to make it a pass/fail check. The test host owns all timing code.
+
 To run plug-in validation, install `pluginval` on your PATH or set `-DPLUGINVAL_EXECUTABLE=/path/to/pluginval` when configuring. On macOS and Windows, the VST3 test preset requires pluginval. [pluginval releases](https://github.com/Tracktion/pluginval/releases)
 
 Use `vst3-release`, `standalone-debug`, or `standalone-release` with the same configure and build commands. Bundles are written to `build/<preset>/hybridrevjo_artefacts/<config>/`. [CMake configuration](CMakeLists.txt) · [Presets](CMakePresets.json)

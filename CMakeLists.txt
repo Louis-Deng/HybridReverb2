@@ -101,7 +101,7 @@ if(BUILD_TESTING)
             find_program(XVFB_EXECUTABLE Xvfb REQUIRED)
             find_program(FFMPEG_EXECUTABLE ffmpeg REQUIRED)
 
-            add_executable(vst3_ui_capture tests/Vst3UiCapture.cpp)
+            add_executable(vst3_ui_capture tests/Vst3UiCapture.cpp tests/Vst3DspChecks.cpp)
             target_compile_definitions(vst3_ui_capture PRIVATE
                 JUCE_PLUGINHOST_VST3=1 JUCE_MODAL_LOOPS_PERMITTED=1 JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
             target_link_libraries(vst3_ui_capture PRIVATE
@@ -112,6 +112,14 @@ if(BUILD_TESTING)
                 --output "${CMAKE_CURRENT_BINARY_DIR}/hybridreverb2-ui-test.mp4"
                 --xvfb "${XVFB_EXECUTABLE}" --ffmpeg "${FFMPEG_EXECUTABLE}")
             set_tests_properties(ui-test PROPERTIES TIMEOUT 210)
+            foreach(dsp_case IN ITEMS
+                    defaults dry-wet-mix decay-time modulation-amount modulation-rate
+                    damping matrix-rotation-speed stereo-bleed bleed-delay early-reflections-mix late-reverb-mix prefilter-state
+                    room-tail-stereo room-tail-mono room-tail-mono-to-stereo)
+                add_test(NAME vst3-dsp-${dsp_case}
+                    COMMAND "$<TARGET_FILE:vst3_ui_capture>" "${vst3_bundle}" --dsp-check "${dsp_case}")
+                set_tests_properties(vst3-dsp-${dsp_case} PROPERTIES LABELS dsp TIMEOUT 300 RUN_SERIAL TRUE)
+            endforeach()
         endif()
 
         find_program(PLUGINVAL_EXECUTABLE NAMES pluginval

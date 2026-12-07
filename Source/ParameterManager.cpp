@@ -13,7 +13,11 @@ ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state,
       modulationAmount(state.getRawParameterValue("03-modamp")),
       modulationRate(state.getRawParameterValue("04-modspd")),
       damping(state.getRawParameterValue("05-damping")),
-      matrixRotationSpeed(state.getRawParameterValue(matrixRotationSpeedID))
+      matrixRotationSpeed(state.getRawParameterValue(matrixRotationSpeedID)),
+      stereoBleed(state.getRawParameterValue(stereoBleedID)),
+      bleedDelay(state.getRawParameterValue(bleedDelayID)),
+      earlyReflectionsMix(state.getRawParameterValue(earlyReflectionsMixID)),
+      lateReverbMix(state.getRawParameterValue(lateReverbMixID))
 {
 }
 

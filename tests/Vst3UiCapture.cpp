@@ -128,6 +128,126 @@ bool writeFrame (Display* display, juce::Rectangle<int> bounds, std::vector<char
     return static_cast<bool> (video.write (pixels.data(), static_cast<std::streamsize> (pixels.size())));
 }
 
+// Render the same wet impulse with and without bleed and verify the added signal
+// sample by sample across VST3 block boundaries.
+juce::String verifyStereoBleed (juce::AudioPluginFormatManager& formats,
+                                const juce::PluginDescription& description,
+                                const juce::AudioProcessor::BusesLayout& stereo)
+{
+    constexpr std::array<double, 5> roomRT60 { 0.530, 0.301, 0.094, 0.146, 0.199 };
+    struct Scenario
+    {
+        int rate;
+        float amount;
+        float delayPercent;
+        float delayPosition;
+        bool switchRoom;
+    };
+    constexpr Scenario scenarios[] {
+        { 44100, 35.0f, 3.0f, 0.5f, false },
+        { 48000, 50.0f, 33.0f, 1.0f, true },
+        { 48000, 35.0f, 0.0f, 0.0f, false }
+    };
+    for (const auto& [rate, amount, delayPercent, delayPosition, switchRoom] : scenarios)
+    {
+        const int length = rate / 2;
+        juce::String error;
+        auto instance = formats.createPluginInstance (description, rate, blockSize, error);
+        if (instance == nullptr || ! instance->setBusesLayout (stereo))
+            return "Could not initialize the stereo bleed test plugin: " + error;
+
+        // Reuse the instance so the all-pass modulators keep their random phase offsets.
+        const auto render = [&](size_t room, int channel, float bleedPercent, bool checkState)
+        {
+            const auto find = [&](const char* name)
+            {
+                for (auto* parameter : instance->getParameters())
+                    if (parameter->getName (64) == name)
+                        return parameter;
+                return static_cast<juce::AudioProcessorParameter*> (nullptr);
+            };
+            auto* bleed = find ("Stereo Bleed");
+            auto* bleedDelay = find ("Bleed Delay");
+            auto* roomParameter = find ("Menu Item");
+            auto* lateMix = find ("Late Reverb Mix");
+            auto* modulation = find ("Modulation Amt");
+            if (bleed == nullptr || bleedDelay == nullptr || roomParameter == nullptr || modulation == nullptr || lateMix == nullptr
+                || std::abs (bleed->getDefaultValue() - 0.7f) > 1e-5f
+                || std::abs (bleedDelay->getDefaultValue() - 0.5f) > 1e-5f)
+                return juce::AudioBuffer<float> {};
+
+            bleed->setValueNotifyingHost (bleedPercent / 50.0f);
+            bleedDelay->setValueNotifyingHost (delayPosition);
+            const auto initialRoom = switchRoom ? (room + 1) % roomRT60.size() : room;
+            roomParameter->setValueNotifyingHost (static_cast<float> (initialRoom) / 4.0f);
+            modulation->setValueNotifyingHost (0.0f);
+            lateMix->setValueNotifyingHost (lateMix->getValueForText ("100"));
+
+            if (checkState)
+            {
+                juce::MemoryBlock state;
+                instance->getStateInformation (state);
+                bleed->setValueNotifyingHost (0.0f);
+                bleedDelay->setValueNotifyingHost (0.0f);
+                instance->setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+                if (std::abs (bleed->getValue() - bleedPercent / 50.0f) > 1e-5f
+                    || std::abs (bleedDelay->getValue() - delayPosition) > 1e-5f)
+                    return juce::AudioBuffer<float> {};
+            }
+
+            instance->prepareToPlay (rate, blockSize);
+            juce::MidiBuffer midi;
+            if (switchRoom)
+            {
+                roomParameter->setValueNotifyingHost (static_cast<float> (room) / 4.0f);
+                juce::AudioBuffer<float> silence (2, blockSize);
+                for (int block = 0; block < 5; ++block)
+                {
+                    silence.clear();
+                    instance->processBlock (silence, midi);
+                }
+            }
+
+            juce::AudioBuffer<float> result (2, length);
+            result.clear();
+            result.setSample (channel, 0, 0.5f);
+            for (int offset = 0; offset < length; offset += blockSize)
+            {
+                juce::AudioBuffer<float> block (result.getArrayOfWritePointers(), 2, offset,
+                                               juce::jmin (blockSize, length - offset));
+                instance->processBlock (block, midi);
+            }
+            instance->releaseResources();
+            return result;
+        };
+
+        for (size_t room = 0; room < roomRT60.size(); ++room)
+        {
+            const int source = static_cast<int> (room % 2);
+            const auto withoutBleed = render (room, source, 0.0f, false);
+            const auto withBleed = render (room, source, amount, true);
+            if (withoutBleed.getNumSamples() != length || withBleed.getNumSamples() != length)
+                return "Failed to initialize or recall the stereo bleed parameters";
+
+            const int tap = juce::roundToInt (rate * roomRT60[room] * delayPercent / 100.0);
+            if (withoutBleed.getMagnitude (source, 0, length - tap) < 1e-5f)
+                return "The stereo bleed test impulse produced no usable output";
+
+            for (int channel = 0; channel < 2; ++channel)
+                for (int sample = 0; sample < length; ++sample)
+                {
+                    const auto added = sample < tap ? 0.0f
+                        : amount / 100.0f * withoutBleed.getSample (1 - channel, sample - tap);
+                    const auto expected = withoutBleed.getSample (channel, sample) + added;
+                    if (! (std::abs (withBleed.getSample (channel, sample) - expected) < 1e-6f))
+                        return "Unexpected stereo bleed for room " + juce::String (static_cast<int> (room + 1))
+                            + " at " + juce::String (rate) + " Hz, sample " + juce::String (sample);
+                }
+        }
+    }
+    return {};
+}
+
 int fail (const juce::String& message)
 {
     std::cerr << message << '\n';
@@ -135,10 +255,22 @@ int fail (const juce::String& message)
 }
 }
 
+int runVst3DspCheck (const char* pluginPath, const juce::String& name, double p99Budget);
+
 int main (int argc, char** argv)
 {
+    if (argc >= 3 && juce::String (argv[2]) == "--dsp-check")
+    {
+        if (argc != 4 && argc != 5)
+            return fail ("Usage: vst3_ui_capture <plugin.vst3> --dsp-check <name> [p99-budget-percent]");
+        const auto budget = argc == 5 ? juce::String (argv[4]).getDoubleValue() : 0.0;
+        if (argc == 5 && (! std::isfinite (budget) || budget <= 0.0))
+            return fail ("The p99 budget must be a positive percentage");
+        return runVst3DspCheck (argv[1], argv[3], budget);
+    }
+
     if (argc != 3)
-        return fail ("Usage: vst3_ui_capture <plugin.vst3> <capture-directory>");
+        return fail ("Usage: vst3_ui_capture <plugin.vst3> <capture-directory> or --dsp-check <name> [p99-budget-percent]");
 
     std::unique_ptr<Display, decltype (&XCloseDisplay)> display (XOpenDisplay (nullptr), XCloseDisplay);
     if (display == nullptr)
@@ -163,6 +295,8 @@ int main (int argc, char** argv)
     stereo.outputBuses.add (juce::AudioChannelSet::stereo());
     if (! plugin->setBusesLayout (stereo))
         return fail ("The plugin did not accept stereo input and output");
+    if (const auto result = verifyStereoBleed (formats, *descriptions[0], stereo); result.isNotEmpty())
+        return fail (result);
     plugin->prepareToPlay (sampleRate, blockSize);
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (plugin->createEditorAndMakeActive());
@@ -191,6 +325,8 @@ int main (int argc, char** argv)
     juce::MidiBuffer midi;
     int sampleOffset = 0;
     std::array<bool, 2> heardOutput {};
+    std::vector<char> idlePixels;
+    bool visualizationResponded = false;
     for (int frame = 0; frame < duration * frameRate; ++frame)
     {
         std::array<float, 2> peaks {};
@@ -231,6 +367,22 @@ int main (int argc, char** argv)
         }
         if (! captured)
             return fail ("Could not capture the plugin editor and meters");
+
+        if (frame == 0)
+            idlePixels = pixels;
+        if (frame >= frameRate && ! visualizationResponded)
+        {
+            // Capture only the drawable region inside the editor's visualization panel.
+            const auto panelTop = bounds.getHeight() - meterHeight - 285;
+            for (int y = panelTop + 56; y < panelTop + 258 && ! visualizationResponded; y += 4)
+                for (int x = 25; x < bounds.getWidth() - 25 && ! visualizationResponded; x += 4)
+                {
+                    const auto index = static_cast<size_t> (3 * (y * bounds.getWidth() + x) + 1);
+                    const auto lit = static_cast<unsigned char> (pixels[index]);
+                    const auto idle = static_cast<unsigned char> (idlePixels[index]);
+                    visualizationResponded = lit > idle + 12;
+                }
+        }
     }
 
     audio.reset();
@@ -238,5 +390,7 @@ int main (int argc, char** argv)
     juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
     panel.removeFromDesktop();
     plugin->releaseResources();
+    if (! visualizationResponded)
+        return fail ("The RMS visualization did not respond to the impulse");
     return heardOutput[0] && heardOutput[1] ? 0 : fail ("The impulse produced no detectable stereo output");
 }

@@ -14,6 +14,7 @@
 #include "Modular/SchroederAPLine.h"
 #include "Utility/PrimeUtil.h"
 #include "Utility/MatrixOps.h"
+#include "ReverbMeterState.h"
 
 #define MATDIM 16   // matrix dimension
 #define APCASC 4    // all-pass filter cascades
@@ -73,6 +74,13 @@ public:
         }
     }
     
+    void processMeteredBuffer(float* buffer, int count, ReverbMeterState::Channel& meter,
+                              juce::SmoothedValue<double> wetGain)
+    {
+        for (int i = 0; i < count; ++i)
+            buffer[i] = static_cast<float>(tick<true>(buffer[i], &meter, wetGain.getNextValue()));
+    }
+
     /// sets all 16 LBCF delay line lengths, call this only after prepareToPlay(); aka after fs has been set
     void t60ToLBCFLength(float t60, bool immediate)
     {
@@ -291,7 +299,9 @@ private:
         //DBG("LATE REV CH INIT DONE. ");
     }
     // sample-wise tick calculation funciton
-    SignalType tick(SignalType inSamp)
+    template<bool Meter = false>
+    SignalType tick(SignalType inSamp, ReverbMeterState::Channel* meter = nullptr,
+                    double wetGain = 0.0)
     {
         // input to LBCF
         
@@ -299,17 +309,29 @@ private:
         // LBCF to matrix
         for (int i=0;i<MATDIM;i++)
         {
-            x_matIn_[i] = lbcfCH[i]->tick( inSamp + fdnMat->lastOutAtChan(i) );
+            const auto input = inSamp + fdnMat->lastOutAtChan(i);
+            if constexpr (Meter)
+            {
+                float tap = 0.0f;
+                x_matIn_[i] = lbcfCH[i]->template tick<true>(input, &tap);
+                meter->add(ReverbMeterState::firstComb + i, tap * wetGain);
+            }
+            else
+                x_matIn_[i] = lbcfCH[i]->tick(input);
         }
         
         // matrix to correction
         x_pipethru_ = fdnMat->tick(x_matIn_, matrixBlend.getNextValue());
+        if constexpr (Meter)
+            meter->add(ReverbMeterState::matrix, x_pipethru_ * wetGain);
         
         // correction to AP
         
         for (int i=0;i<APCASC;i++)
         {
             x_pipethru_ = apCH[i]->tick(x_pipethru_);
+            if constexpr (Meter)
+                meter->add(ReverbMeterState::firstAllPass + i, x_pipethru_ * wetGain);
         }
         
         outSamp_ = x_pipethru_;

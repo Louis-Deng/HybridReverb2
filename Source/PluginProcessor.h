@@ -5,6 +5,7 @@
 #include "LateReverbManager.h"
 #include "DWmixer.h"
 #include "ParameterManager.h"
+#include "StereoBleed.h"
 
 //==============================================================================
 /**
@@ -27,6 +28,7 @@ public:
     //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override;
+    ReverbMeterState& getReverbMeters() noexcept { return reverbMeters; }
 
     //==============================================================================
     const juce::String getName() const override;
@@ -50,12 +52,17 @@ public:
     //==============================================================================
     
 private:
-    void updateRoomTransition();
+    void updateRoomTransition(float bleedDelayPercent);
 
     std::unique_ptr<ConvolutionManager<float>> mConMan;
     std::unique_ptr<LateReverbManager<double>> mLatRev[2];
     std::unique_ptr<DWmixer<double>> mDWM[2];
+    ReverbMeterState reverbMeters;
+    DWmixer<double> earlyReflectionsMix[2];
+    DWmixer<double> lateReverbMix[2];
+    juce::AudioBuffer<float> lateBypassSamples;
     juce::AudioBuffer<float> drySamples;
+    StereoBleed stereoBleed;
     juce::SmoothedValue<float> roomWetGain { 1.0f };
     int roomFadeHalfSamples = 1;
     int roomFadeRemaining = 0;

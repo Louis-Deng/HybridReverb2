@@ -70,6 +70,16 @@ public:
 
     double getLongestIRSeconds() const noexcept { return longestIRSeconds; }
 
+    double getActiveRT60Seconds() const noexcept { return getResources()[activeRoom].rt60Seconds; }
+
+    static double getLongestRT60Seconds() noexcept
+    {
+        double longest = 0.0;
+        for (const auto& resource : getResources())
+            longest = juce::jmax(longest, resource.rt60Seconds);
+        return longest;
+    }
+
 private:
     static constexpr size_t roomCount = 5;
 
@@ -77,16 +87,18 @@ private:
     {
         const char* data;
         size_t size;
+        double rt60Seconds;
     };
 
     static const std::array<Resource, roomCount>& getResources()
     {
+        // RT60 estimates extrapolated from the -5 to -25 dB stereo energy decay.
         static const std::array<Resource, roomCount> resources {{
-            { BinaryData::aula_wav, BinaryData::aula_wavSize },
-            { BinaryData::lecture_wav, BinaryData::lecture_wavSize },
-            { BinaryData::meeting_wav, BinaryData::meeting_wavSize },
-            { BinaryData::office_wav, BinaryData::office_wavSize },
-            { BinaryData::stair_wav, BinaryData::stair_wavSize }
+            { BinaryData::aula_wav, BinaryData::aula_wavSize, 0.530 },
+            { BinaryData::lecture_wav, BinaryData::lecture_wavSize, 0.301 },
+            { BinaryData::meeting_wav, BinaryData::meeting_wavSize, 0.094 },
+            { BinaryData::office_wav, BinaryData::office_wavSize, 0.146 },
+            { BinaryData::stair_wav, BinaryData::stair_wavSize, 0.199 }
         }};
         return resources;
     }

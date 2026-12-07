@@ -44,6 +44,9 @@
             file="Source/Modular/SchroederAPLine.h"/>
     </GROUP>
     <GROUP id="{CB5125CB-D144-4860-6544-AD397705556E}" name="Source">
+      <FILE id="rvmt01" name="ReverbMeterState.h" compile="0" resource="0" file="Source/ReverbMeterState.h"/>
+      <FILE id="rvmt02" name="ReverbMeterPanel.h" compile="0" resource="0" file="Source/ReverbMeterPanel.h"/>
+      <FILE id="stbld1" name="StereoBleed.h" compile="0" resource="0" file="Source/StereoBleed.h"/>
       <FILE id="de210X" name="ParameterManager.cpp" compile="1" resource="0"
             file="Source/ParameterManager.cpp"/>
       <FILE id="ss8Zja" name="ParameterManager.h" compile="0" resource="0"
