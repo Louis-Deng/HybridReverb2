@@ -170,8 +170,10 @@ juce::String verifyStereoBleed (juce::AudioPluginFormatManager& formats,
             auto* bleedDelay = find ("Bleed Delay");
             auto* roomParameter = find ("Menu Item");
             auto* lateMix = find ("Late Reverb Mix");
+            auto* dryWet = find ("Dry/Wet Mix");
             auto* modulation = find ("Modulation Amt");
             if (bleed == nullptr || bleedDelay == nullptr || roomParameter == nullptr || modulation == nullptr || lateMix == nullptr
+                || dryWet == nullptr
                 || std::abs (bleed->getDefaultValue() - 0.7f) > 1e-5f
                 || std::abs (bleedDelay->getDefaultValue() - 0.5f) > 1e-5f)
                 return juce::AudioBuffer<float> {};
@@ -182,6 +184,7 @@ juce::String verifyStereoBleed (juce::AudioPluginFormatManager& formats,
             roomParameter->setValueNotifyingHost (static_cast<float> (initialRoom) / 4.0f);
             modulation->setValueNotifyingHost (0.0f);
             lateMix->setValueNotifyingHost (lateMix->getValueForText ("100"));
+            dryWet->setValueNotifyingHost (1.0f);
 
             if (checkState)
             {

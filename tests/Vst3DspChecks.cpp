@@ -315,6 +315,7 @@ void checkStageMix (juce::AudioPluginInstance& plugin, Probe& test, const char* 
     const auto render = [&](float position)
     {
         test.defaults();
+        test.parameter ("Dry/Wet Mix").setValueNotifyingHost (1.0f);
         otherMix.setValueNotifyingHost (checkLateStage ? 0.0f : otherMix.getValueForText ("100"));
         mix.setValueNotifyingHost (position);
         plugin.prepareToPlay (rate, blockSize);
