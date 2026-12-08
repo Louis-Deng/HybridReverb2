@@ -2,6 +2,7 @@ name: Build Plug-in Release
 
 on:
   push:
+    branches: ['**']
     tags: ['release-*']
   workflow_dispatch:
 
@@ -20,7 +21,7 @@ jobs:
       juce_commit: ${{ steps.juce.outputs.commit }}
       juce_version: ${{ steps.juce.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -42,7 +43,8 @@ jobs:
               raise SystemExit(f'Update the README version to {version} before releasing.')
 
           expected_tag = f'release-{version}'
-          if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF_NAME'] != expected_tag:
+          if (os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF_TYPE'] == 'tag'
+                  and os.environ['GITHUB_REF_NAME'] != expected_tag):
               raise SystemExit(f'The release tag must be {expected_tag} to match the project version.')
 
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
@@ -78,40 +80,59 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           path: HybridReverb2
           persist-credentials: false
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: juce-framework/JUCE
           ref: ${{ needs.prepare.outputs.juce_commit }}
           path: JUCE
           persist-credentials: false
 
-      - name: Build, test and package macOS AU and VST3
+      - name: Configure macOS AU and VST3
+        id: configure_macos
         if: runner.os == 'macOS'
         shell: bash
         run: |
           command -v ninja >/dev/null || brew install ninja
           cmake --preset au-release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' '-DHYBRIDREVERB2_FORMATS=AU;VST3'
-          cmake --build --preset au-release --parallel 3
 
-          artifacts=build/au-release/hybridrevjo_artefacts/Release
-          au="$artifacts/AU/hybridrevjo.component"
-          vst3="$artifacts/VST3/hybridrevjo.vst3"
-          test -s "$vst3/Contents/Resources/moduleinfo.json"
-          for bundle in "$au" "$vst3"; do
-            lipo "$bundle/Contents/MacOS/hybridrevjo" -verify_arch arm64 x86_64
-            codesign --force --sign - "$bundle"
-            codesign --verify --strict "$bundle"
-          done
+      - name: Build, test and package macOS AU
+        id: package_au
+        if: steps.configure_macos.outcome == 'success'
+        shell: bash
+        run: |
+          cmake --build --preset au-release --parallel 3 --target hybridrevjo_au_smoke
+          au=build/au-release/hybridrevjo_artefacts/Release/AU/hybridrevjo.component
+          lipo "$au/Contents/MacOS/hybridrevjo" -verify_arch arm64 x86_64
+          codesign --force --sign - "$au"
+          codesign --verify --strict "$au"
           ctest --test-dir build/au-release --output-on-failure --no-tests=error -R '^au-smoke$'
 
           mkdir -p ../release
-          ditto -c -k --keepParent "$au" "../release/HybridReverb2-$VERSION-AU-macOS-universal.zip"
-          ditto -c -k --keepParent "$vst3" "../release/HybridReverb2-$VERSION-VST3-macOS-universal.zip"
+          package="$RUNNER_TEMP/HybridReverb2-$VERSION-AU-macOS-universal.zip"
+          ditto -c -k --keepParent "$au" "$package"
+          mv "$package" ../release/
+
+      - name: Build and package macOS VST3
+        id: package_macos_vst3
+        if: ${{ !cancelled() && steps.configure_macos.outcome == 'success' }}
+        shell: bash
+        run: |
+          cmake --build --preset au-release --parallel 3 --target hybridrevjo_VST3
+          vst3=build/au-release/hybridrevjo_artefacts/Release/VST3/hybridrevjo.vst3
+          test -s "$vst3/Contents/Resources/moduleinfo.json"
+          lipo "$vst3/Contents/MacOS/hybridrevjo" -verify_arch arm64 x86_64
+          codesign --force --sign - "$vst3"
+          codesign --verify --strict "$vst3"
+
+          mkdir -p ../release
+          package="$RUNNER_TEMP/HybridReverb2-$VERSION-VST3-macOS-universal.zip"
+          ditto -c -k --keepParent "$vst3" "$package"
+          mv "$package" ../release/
 
       - name: Build and package Linux VST3
         if: runner.os == 'Linux'
@@ -150,14 +171,15 @@ jobs:
           New-Item -ItemType Directory -Force ../release | Out-Null
           Compress-Archive -LiteralPath $bundle -DestinationPath "../release/HybridReverb2-${env:VERSION}-VST3-Windows-x64.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() && (success() || steps.package_au.outcome == 'success' || steps.package_macos_vst3.outcome == 'success') }}
         with:
           name: release-${{ matrix.platform }}
           path: release/*.zip
           if-no-files-found: error
 
   publish:
-    if: github.event_name == 'push'
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && github.event_name == 'push' && github.ref_type == 'tag' }}
     needs: [prepare, build]
     runs-on: ubuntu-24.04
     permissions:
@@ -166,7 +188,7 @@ jobs:
       VERSION: ${{ needs.prepare.outputs.version }}
       JUCE_VERSION: ${{ needs.prepare.outputs.juce_version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: release-*
           merge-multiple: true
@@ -178,9 +200,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          for package in AU-macOS-universal VST3-macOS-universal VST3-Linux-x86_64 VST3-Windows-x64; do
-            test -s "release/HybridReverb2-$VERSION-$package.zip"
+          packages=()
+          for target in AU-macOS-universal VST3-macOS-universal VST3-Linux-x86_64 VST3-Windows-x64; do
+            package="release/HybridReverb2-$VERSION-$target.zip"
+            if [[ -s "$package" ]]; then
+              packages+=("$package")
+            else
+              printf '::warning::Missing package for %s\n' "$target"
+            fi
           done
-          gh release create "$GITHUB_REF_NAME" release/*.zip --verify-tag \
+
+          if (( ${#packages[@]} == 0 )); then
+            printf '::error::No release packages were built.\n'
+            exit 1
+          fi
+
+          if published=$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name'); then
+            for package in "${packages[@]}"; do
+              if ! grep -Fxq "${package##*/}" <<< "$published"; then
+                gh release upload "$GITHUB_REF_NAME" "$package"
+              fi
+            done
+            exit 0
+          fi
+
+          gh release create "$GITHUB_REF_NAME" "${packages[@]}" --verify-tag \
             --title "HybridReverb2 $VERSION" --generate-notes \
             --notes "Built with JUCE $JUCE_VERSION. The macOS bundles use ad hoc signatures."

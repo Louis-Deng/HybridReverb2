@@ -54,7 +54,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the required version bump choice befo
 
 Set the release version in `hybridrev_jo.jucer` and update the version at the top of this README. CMake reads the project version, and the plug-in editor displays it. [Project file](hybridrev_jo.jucer)
 
-Push a matching tag such as `release-2.4.03` to build and publish a GitHub Release. The workflow checks that the tag, project version, and README agree, then publishes four ZIPs when all builds succeed.
+Every branch push builds release ZIPs and uploads the successful packages as GitHub Actions artifacts. Push a matching tag such as `release-2.4.03` to publish a GitHub Release. The workflow checks that the tag, project version, and README agree, then publishes the packages that passed their checks. If all packages fail, it skips publishing.
 
 | Format | Target |
 | --- | --- |
@@ -63,4 +63,28 @@ Push a matching tag such as `release-2.4.03` to build and publish a GitHub Relea
 | VST3 | Linux x86-64 |
 | VST3 | Windows x64 |
 
-Run **Build Plug-in Release** manually in GitHub Actions to preview the ZIPs as workflow artifacts. Tag pushes publish to **Releases**. The macOS bundles use ad hoc signatures, so Gatekeeper may require local approval. [Release workflow](.github/workflows/release.yml)
+Run **Build Plug-in Release** manually in GitHub Actions to build the ZIPs on demand. The macOS bundles use ad hoc signatures, so Gatekeeper may require local approval. [Release workflow](.github/workflows/release.yml)
+
+## Install and approve a macOS release build
+
+1. Download and unzip the macOS package for your host. Copy the entire bundle into the matching folder in your home directory. Create the folder if it is missing.
+
+   | Format | Bundle | Install folder |
+   | --- | --- | --- |
+   | AU (including Logic Pro) | `hybridrevjo.component` | `~/Library/Audio/Plug-Ins/Components/` |
+   | VST3 | `hybridrevjo.vst3` | `~/Library/Audio/Plug-Ins/VST3/` |
+
+2. Open your host and rescan for plug-ins. Look for **Rebirberator 2**.
+3. If macOS says it cannot verify the developer, go to **System Settings → Privacy & Security** after the blocked scan. If macOS shows **Open Anyway** for this plug-in, select it and confirm. Quit and reopen your host, then rescan. [Apple's Gatekeeper instructions](https://support.apple.com/en-us/102445)
+4. If the developer-verification warning persists and **Open Anyway** is unavailable, quit the host. For a bundle you downloaded from this project's GitHub release or workflow artifacts, choose the matching path below. The command verifies the signature before clearing quarantine on that bundle. If verification fails, download a fresh copy.
+
+   ```sh
+   # VST3
+   plugin="$HOME/Library/Audio/Plug-Ins/VST3/hybridrevjo.vst3"
+   # For AU, use this path instead:
+   # plugin="$HOME/Library/Audio/Plug-Ins/Components/hybridrevjo.component"
+   codesign --verify --strict --verbose=2 "$plugin" &&
+     xattr -dr com.apple.quarantine "$plugin"
+   ```
+
+   Reopen the host and rescan. For AU, run `auval -v aufx Hrb2 LDSP` in Terminal to check whether macOS can validate the component.

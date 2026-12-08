@@ -31,7 +31,7 @@ jobs:
     env:
       AU_PRESET: ${{ inputs.preset || 'au-debug' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
@@ -93,7 +93,7 @@ jobs:
       - name: Package the component
         run: ditto -c -k --keepParent "$AU_BUNDLE" "HybridReverb2-${AU_PRESET}-macOS.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: HybridReverb2-${{ env.AU_PRESET }}-macOS
           path: HybridReverb2-${{ env.AU_PRESET }}-macOS.zip
