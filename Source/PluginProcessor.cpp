@@ -4,6 +4,21 @@
 namespace
 {
 const juce::Identifier parameterStateType("PVT");
+constexpr int defaultProgram = 0;
+constexpr float defaultBleedDelay = 3.0f;
+constexpr float defaultStageMix = 50.0f;
+
+float getMissingStateValue(const juce::RangedAudioParameter& parameter)
+{
+    // Keep the original signal path for sessions saved before these controls existed.
+    if (parameter.paramID == ParameterManager::stereoBleedID)
+        return 0.0f;
+    if (parameter.paramID == ParameterManager::earlyReflectionsMixID
+        || parameter.paramID == ParameterManager::lateReverbMixID)
+        return 100.0f;
+
+    return parameter.convertFrom0to1(parameter.getDefaultValue());
+}
 
 auto makePercentParameter(const char* id, const char* name,
                           juce::NormalisableRange<float> range, float defaultValue, int version = 7)
@@ -18,14 +33,14 @@ auto makePercentParameter(const char* id, const char* name,
 juce::NormalisableRange<float> makeBleedDelayRange()
 {
     juce::NormalisableRange<float> range { 0.0f, StereoBleed::maxDelayPercent, 0.1f };
-    range.setSkewForCentre(ParameterManager::defaultBleedDelay);
+    range.setSkewForCentre(defaultBleedDelay);
     return range;
 }
 
 juce::NormalisableRange<float> makeStageMixRange()
 {
     juce::NormalisableRange<float> range { 0.0f, 150.0f, 0.1f };
-    range.setSkewForCentre(ParameterManager::defaultStageMix);
+    range.setSkewForCentre(defaultStageMix);
     return range;
 }
 }
@@ -40,7 +55,7 @@ HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
                                                          "Dry/Wet Mix",       // parameter name
                                                          //min,max,increment,*skew
                                                          juce::NormalisableRange(0.000f,1.000f,0.001f),
-                                                         1.000f,              // default value
+                                                         0.500f,              // default value
                                                          juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (auto x, auto) { return juce::String(x*100.0f)+" %";
                                                         })  //lambda function parenthesis
                                                          ), //parameter float parenthesis
@@ -85,17 +100,17 @@ HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
             juce::ParameterID { ParameterManager::matrixRotationSpeedID, 6 },
             "Matrix Rotation Speed",
             juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f),
-            ParameterManager::defaultMatrixRotationSpeed,
+            100.0f,
             juce::AudioParameterFloatAttributes().withStringFromValueFunction(
                 [](float value, int) { return juce::String(value, 1) + " %"; })),
         makePercentParameter(ParameterManager::stereoBleedID, "Stereo Bleed", { 0.0f, 50.0f, 0.1f },
-                             ParameterManager::defaultStereoBleed),
+                             35.0f),
         makePercentParameter(ParameterManager::bleedDelayID, "Bleed Delay", makeBleedDelayRange(),
-                             ParameterManager::defaultBleedDelay),
+                             defaultBleedDelay),
         makePercentParameter(ParameterManager::earlyReflectionsMixID, "Early Reflections Mix",
-                             makeStageMixRange(), ParameterManager::defaultStageMix, 8),
+                             makeStageMixRange(), defaultStageMix, 8),
         makePercentParameter(ParameterManager::lateReverbMixID, "Late Reverb Mix",
-                             makeStageMixRange(), ParameterManager::defaultStageMix, 9)
+                             makeStageMixRange(), defaultStageMix, 9)
       }//4th item parenthesis
                   )//parameters parenthesis
 {
@@ -156,22 +171,30 @@ double HybridrevjoAudioProcessor::getTailLengthSeconds() const
 
 int HybridrevjoAudioProcessor::getNumPrograms()
 {
-    return 1;   // NB: some hosts don't cope very well if you tell them there are 0 programs,
-                // so this should be at least 1, even if you're not really implementing programs.
+    return 1;
 }
 
 int HybridrevjoAudioProcessor::getCurrentProgram()
 {
-    return 0;
+    return defaultProgram;
 }
 
 void HybridrevjoAudioProcessor::setCurrentProgram (int index)
 {
+    if (index != defaultProgram)
+        return;
+
+    for (auto* parameter : getParameters())
+    {
+        const auto value = parameter->getDefaultValue();
+        if (parameter->getValue() != value)
+            parameter->setValueNotifyingHost(value);
+    }
 }
 
 const juce::String HybridrevjoAudioProcessor::getProgramName (int index)
 {
-    return {};
+    return index == defaultProgram ? juce::String("Default") : juce::String();
 }
 
 void HybridrevjoAudioProcessor::changeProgramName (int index, const juce::String& newName)
@@ -364,22 +387,23 @@ void HybridrevjoAudioProcessor::setStateInformation (const void* data, int sizeI
         if (xml->hasTagName(parameterStateType))
         {
             auto state = juce::ValueTree::fromXml(*xml);
-            const auto addMissingParameter = [&state](const char* id, float value)
+            for (auto* processorParameter : getParameters())
             {
-                if (state.getChildWithProperty("id", id).isValid())
-                    return;
+                const auto* parameter = dynamic_cast<const juce::RangedAudioParameter*>(processorParameter);
+                if (parameter == nullptr)
+                    continue;
 
-                juce::ValueTree parameter("PARAM");
-                parameter.setProperty("id", id, nullptr);
-                parameter.setProperty("value", value, nullptr);
-                state.appendChild(parameter, nullptr);
-            };
-            addMissingParameter(ParameterManager::matrixRotationSpeedID, ParameterManager::defaultMatrixRotationSpeed);
-            // Preserve the sound of sessions saved before stereo bleed was introduced.
-            addMissingParameter(ParameterManager::stereoBleedID, 0.0f);
-            addMissingParameter(ParameterManager::bleedDelayID, ParameterManager::defaultBleedDelay);
-            addMissingParameter(ParameterManager::earlyReflectionsMixID, 100.0f);
-            addMissingParameter(ParameterManager::lateReverbMixID, 100.0f);
+                auto entry = state.getChildWithProperty("id", parameter->paramID);
+                if (!entry.isValid())
+                {
+                    entry = juce::ValueTree("PARAM");
+                    entry.setProperty("id", parameter->paramID, nullptr);
+                    state.appendChild(entry, nullptr);
+                }
+
+                if (!entry.hasProperty("value"))
+                    entry.setProperty("value", getMissingStateValue(*parameter), nullptr);
+            }
             parameters.replaceState(state);
         }
 }

@@ -10,16 +10,10 @@ class ParameterManager
 {
 public:
     static constexpr auto matrixRotationSpeedID = "06-matrix-speed";
-    static constexpr float defaultMatrixRotationSpeed = 100.0f;
-
     static constexpr auto stereoBleedID = "07-stereo-bleed";
     static constexpr auto bleedDelayID = "08-bleed-delay";
-    static constexpr float defaultStereoBleed = 35.0f;
-    static constexpr float defaultBleedDelay = 3.0f;
-
     static constexpr auto earlyReflectionsMixID = "09-early-reflections-mix";
     static constexpr auto lateReverbMixID = "10-late-reverb-mix";
-    static constexpr float defaultStageMix = 50.0f;
 
     ParameterManager(juce::AudioProcessorValueTreeState& state,
                      DWmixer<double>& mixerLeft, DWmixer<double>& mixerRight,

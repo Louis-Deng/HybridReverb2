@@ -227,6 +227,36 @@ void checkToggleState (juce::AudioPluginInstance& plugin, Probe& test)
     toggle.setValueNotifyingHost (0.0f);
     plugin.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
     require (toggle.getValue() > 0.5f, "PreFiltering toggle did not survive preset recall");
+
+    auto& mix = test.parameter ("Dry/Wet Mix");
+    auto& bleed = test.parameter ("Stereo Bleed");
+    auto& earlyMix = test.parameter ("Early Reflections Mix");
+    auto& lateMix = test.parameter ("Late Reverb Mix");
+    mix.setValueNotifyingHost (0.0f);
+    bleed.setValueNotifyingHost (1.0f);
+    earlyMix.setValueNotifyingHost (0.0f);
+    lateMix.setValueNotifyingHost (0.0f);
+    toggle.setValueNotifyingHost (0.0f);
+
+    juce::XmlElement legacyState ("PVT");
+    auto* savedToggle = legacyState.createNewChildElement ("PARAM");
+    savedToggle->setAttribute ("id", "01-prefilt");
+    savedToggle->setAttribute ("value", 1);
+    juce::MemoryBlock componentState;
+    juce::AudioProcessor::copyXmlToBinary (legacyState, componentState);
+
+    juce::XmlElement vstState ("VST3PluginState");
+    vstState.createNewChildElement ("IComponent")->addTextElement (componentState.toBase64Encoding());
+    juce::AudioProcessor::copyXmlToBinary (vstState, state);
+    plugin.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+
+    require (toggle.getValue() > 0.5f, "An explicit value was lost in partial state recall");
+    require (std::abs (mix.getValue() - mix.getDefaultValue()) < 1e-5f,
+             "Missing dry/wet mix retained the previous instance value");
+    require (std::abs (bleed.getValue()) < 1e-5f, "Legacy state did not disable stereo bleed");
+    for (auto* stageMix : { &earlyMix, &lateMix })
+        require (std::abs (stageMix->getCurrentValueAsText().getFloatValue() - 100.0f) < 0.1f,
+                 "Legacy state did not restore the full stage mix");
 }
 
 void stressSettings (Probe& test)
