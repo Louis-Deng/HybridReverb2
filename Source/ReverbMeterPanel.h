@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ReverbMeterState.h"
+#include "ReverbGlowGraph.h"
 
 namespace ReverbPalette
 {
@@ -60,66 +60,16 @@ public:
         g.setColour(palette::panel);
         g.fillRoundedRectangle(area, 7.0f);
 
-        const bool showGlow = view.getToggleState();
         const auto header = area.removeFromTop(34.0f);
-        if (!showGlow)
-            label(g, "RMS  /  dBFS", header.reduced(11.0f, 0.0f), juce::Justification::centredLeft);
-
-        area.reduce(showGlow ? 2.0f : 8.0f, 0.0f);
         area.removeFromBottom(5.0f);
-        const auto width = area.getWidth();
-        auto earlyBox = area.removeFromLeft(width * 0.15f);
-        auto combBox = area.removeFromLeft(width * 0.39f);
-        auto matrixBox = area.removeFromLeft(width * 0.15f);
-        auto allPassBox = area;
-        const auto earlyHeading = earlyBox.removeFromTop(19.0f);
-        const auto combHeading = combBox.removeFromTop(19.0f);
-        const auto matrixHeading = matrixBox.removeFromTop(19.0f);
-        const auto allPassHeading = allPassBox.removeFromTop(19.0f);
-
+        if (view.getToggleState())
         {
-            juce::Graphics::ScopedSaveState clip(g);
-            const auto bounds = earlyBox.getUnion(allPassBox);
-            g.reduceClipRegion(bounds.toNearestInt());
-
-            drawVertical(g, earlyBox, ReverbMeterState::early, palette::early, showGlow);
-            drawVertical(g, matrixBox, ReverbMeterState::matrix, palette::matrix, showGlow);
-            const auto apWidth = allPassBox.getWidth() / ReverbMeterState::allPassCount;
-            for (int index = 0; index < ReverbMeterState::allPassCount; ++index)
-            {
-                const auto box = allPassBox.removeFromLeft(apWidth);
-                drawVertical(g, box, ReverbMeterState::firstAllPass + index, palette::allPass, showGlow);
-            }
-
-            const auto rowHeight = combBox.getHeight() / ReverbMeterState::combCount;
-            for (int index = 0; index < ReverbMeterState::combCount; ++index)
-            {
-                const auto row = combBox.removeFromTop(rowHeight);
-                const auto tap = ReverbMeterState::firstComb + index;
-                if (showGlow)
-                {
-                    const auto level = fraction(combined[tap].db);
-                    drawGlow(g, row.withSizeKeepingCentre(row.getWidth() * level * 2.15f, rowHeight * 4.7f),
-                             palette::comb, 0.55f * std::sqrt(level));
-                }
-                else
-                {
-                    auto tracks = row.reduced(4.0f, 1.0f);
-                    label(g, juce::String(index + 1), tracks.removeFromLeft(19.0f), juce::Justification::centred);
-                    for (int channel = 0; channel < channelCount; ++channel)
-                    {
-                        auto track = tracks.removeFromTop(rowHeight / channelCount - 1.0f);
-                        track.removeFromBottom(1.0f);
-                        drawBar(g, track, levels[channel][tap].db, palette::comb, false);
-                    }
-                }
-            }
+            drawGlowGraph(g, area.reduced(1.0f, 0.0f));
+            return;
         }
 
-        label(g, "IR wet", earlyHeading, juce::Justification::centred, palette::early);
-        label(g, "LBCF delays", combHeading, juce::Justification::centred, palette::comb);
-        label(g, "Matrix", matrixHeading, juce::Justification::centred, palette::matrix);
-        label(g, "All-pass", allPassHeading, juce::Justification::centred, palette::allPass);
+        label(g, "RMS  /  dBFS", header.reduced(11.0f, 0.0f), juce::Justification::centredLeft);
+        drawMeters(g, area.reduced(8.0f, 0.0f));
     }
 
 private:
@@ -214,18 +164,57 @@ private:
         g.drawText(name, bounds.toNearestInt(), align);
     }
 
-    static void drawGlow(juce::Graphics& g, juce::Rectangle<float> box, juce::Colour colour, float alpha)
+    void drawGlowGraph(juce::Graphics& g, juce::Rectangle<float> area)
     {
-        if (alpha <= 0.0f || box.isEmpty())
-            return;
-        juce::Graphics::ScopedSaveState scope(g);
-        g.addTransform(juce::AffineTransform::scale(box.getWidth(), box.getHeight())
-                           .translated(box.getX(), box.getY()));
-        const auto tint = colour.withAlpha(alpha);
-        juce::ColourGradient gradient(tint, 0.5f, 0.5f, tint.withAlpha(0.0f), 1.0f, 0.5f, true);
-        gradient.addColour(0.52, tint.withMultipliedAlpha(0.66f));
-        g.setGradientFill(gradient);
-        g.fillEllipse(0.0f, 0.0f, 1.0f, 1.0f);
+        namespace palette = ReverbPalette;
+        const auto headings = area.removeFromTop(19.0f);
+        constexpr std::array names { "Early Reflections", "LBCF inputs", "LBCF delay outputs", "Matrix", "All-pass" };
+        const std::array colors { palette::early, palette::comb, palette::comb, palette::matrix, palette::allPass };
+        const auto scale = headings.getWidth() / ReverbGlowGraph::width;
+        for (size_t i = 0; i < names.size(); ++i)
+        {
+            const auto left = headings.getX() + ReverbGlowGraph::columnEdges[i + 1] * scale;
+            const auto right = headings.getX() + ReverbGlowGraph::columnEdges[i + 2] * scale;
+            label(g, names[i], headings.withX(left).withWidth(right - left), juce::Justification::centred, colors[i]);
+        }
+
+        ReverbGlowGraph::Brightness intensity;
+        std::transform(combined.begin(), combined.end(), intensity.begin(),
+                       [](const Envelope& envelope) { return fraction(envelope.db); });
+        glowGraph.draw(g, area, intensity);
+    }
+
+    void drawMeters(juce::Graphics& g, juce::Rectangle<float> area) const
+    {
+        namespace palette = ReverbPalette;
+        const auto width = area.getWidth();
+        auto earlyBox = area.removeFromLeft(width * 0.15f);
+        auto combBox = area.removeFromLeft(width * 0.39f);
+        auto matrixBox = area.removeFromLeft(width * 0.15f);
+        auto allPassBox = area;
+        label(g, "Early Reflections", earlyBox.removeFromTop(19.0f), juce::Justification::centred, palette::early);
+        label(g, "LBCF delays", combBox.removeFromTop(19.0f), juce::Justification::centred, palette::comb);
+        label(g, "Matrix", matrixBox.removeFromTop(19.0f), juce::Justification::centred, palette::matrix);
+        label(g, "All-pass", allPassBox.removeFromTop(19.0f), juce::Justification::centred, palette::allPass);
+
+        drawVertical(g, earlyBox, ReverbMeterState::early, palette::early);
+        drawVertical(g, matrixBox, ReverbMeterState::matrix, palette::matrix);
+        const auto apWidth = allPassBox.getWidth() / ReverbMeterState::allPassCount;
+        for (int index = 0; index < ReverbMeterState::allPassCount; ++index)
+            drawVertical(g, allPassBox.removeFromLeft(apWidth), ReverbMeterState::firstAllPass + index, palette::allPass);
+
+        const auto rowHeight = combBox.getHeight() / ReverbMeterState::combCount;
+        for (int index = 0; index < ReverbMeterState::combCount; ++index)
+        {
+            auto tracks = combBox.removeFromTop(rowHeight).reduced(4.0f, 1.0f);
+            label(g, juce::String(index + 1), tracks.removeFromLeft(19.0f), juce::Justification::centred);
+            for (int channel = 0; channel < channelCount; ++channel)
+            {
+                auto track = tracks.removeFromTop(rowHeight / channelCount - 1.0f);
+                track.removeFromBottom(1.0f);
+                drawBar(g, track, levels[channel][ReverbMeterState::firstCombOutput + index].db, palette::comb, false);
+            }
+        }
     }
 
     static void drawBar(juce::Graphics& g, juce::Rectangle<float> track, float db,
@@ -240,16 +229,8 @@ private:
     }
 
     void drawVertical(juce::Graphics& g, juce::Rectangle<float> box, int tap,
-                      juce::Colour colour, bool showGlow) const
+                      juce::Colour colour) const
     {
-        if (showGlow)
-        {
-            const auto level = fraction(combined[tap].db);
-            drawGlow(g, box.withSizeKeepingCentre(box.getWidth() * 2.1f, box.getHeight() * level * 1.65f),
-                     colour, 0.55f * std::sqrt(level));
-            return;
-        }
-
         auto bottom = box.removeFromBottom(15.0f);
         box.reduce(3.0f, 0.0f);
         const auto trackWidth = juce::jmin(12.0f, box.getWidth() / channelCount - 2.0f);
@@ -264,6 +245,7 @@ private:
     }
 
     ReverbMeterState& meters;
+    ReverbGlowGraph glowGraph;
     juce::TextButton view { "Glow graph" };
     std::array<std::array<Envelope, ReverbMeterState::tapCount>, ReverbMeterState::maxChannels> levels {};
     std::array<Envelope, ReverbMeterState::tapCount> combined {};

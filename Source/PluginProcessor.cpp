@@ -6,7 +6,7 @@ namespace
 const juce::Identifier parameterStateType("PVT");
 constexpr int defaultProgram = 0;
 constexpr float defaultBleedDelay = 3.0f;
-constexpr float defaultStageMix = 50.0f;
+constexpr float defaultStageMix = 100.0f;
 
 float getMissingStateValue(const juce::RangedAudioParameter& parameter)
 {
@@ -40,7 +40,8 @@ juce::NormalisableRange<float> makeBleedDelayRange()
 juce::NormalisableRange<float> makeStageMixRange()
 {
     juce::NormalisableRange<float> range { 0.0f, 150.0f, 0.1f };
-    range.setSkewForCentre(defaultStageMix);
+    // Keep the normalized mapping used by existing host automation.
+    range.setSkewForCentre(50.0f);
     return range;
 }
 }
@@ -114,15 +115,9 @@ HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
       }//4th item parenthesis
                   )//parameters parenthesis
 {
-    mConMan = std::make_unique<ConvolutionManager<float>>();
-    for (int channel = 0; channel < 2; ++channel)
-    {
-        mLatRev[channel] = std::make_unique<LateReverbManager<double>>();
-        mDWM[channel] = std::make_unique<DWmixer<double>>();
-    }
-
-    parameterManager = std::make_unique<ParameterManager>(
-        parameters, *mDWM[0], *mDWM[1], *mLatRev[0], *mLatRev[1], *mConMan);
+    rooms[0] = std::make_unique<ConvolutionManager<float>>();
+    parameterManager = std::make_unique<ParameterManager>(parameters, mDWM, mLatRev, rooms);
+    signalMeters.setLayout(getTotalNumInputChannels(), getTotalNumOutputChannels());
 }
 
 HybridrevjoAudioProcessor::~HybridrevjoAudioProcessor()
@@ -165,8 +160,8 @@ bool HybridrevjoAudioProcessor::isMidiEffect() const
 double HybridrevjoAudioProcessor::getTailLengthSeconds() const
 {
     // Allow for both the feedback network and the cascaded all-pass decay.
-    const auto maxBleedDelay = mConMan->getLongestRT60Seconds() * StereoBleed::maxDelayPercent / 100.0;
-    return mConMan->getLongestIRSeconds() + 2.0 * parameterManager->getDecayTime() + maxBleedDelay;
+    const auto maxBleedDelay = rooms[0]->getLongestRT60Seconds() * StereoBleed::maxDelayPercent / 100.0;
+    return rooms[0]->getLongestIRSeconds() + 2.0 * parameterManager->getDecayTime() + maxBleedDelay;
 }
 
 int HybridrevjoAudioProcessor::getNumPrograms()
@@ -205,21 +200,42 @@ void HybridrevjoAudioProcessor::changeProgramName (int index, const juce::String
 void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     const auto blockSize = juce::jmax(1, samplesPerBlock);
-    drySamples.setSize(2, blockSize);
-    reverbMeters.prepare(sampleRate, getTotalNumOutputChannels());
-    lateBypassSamples.setSize(2, blockSize);
+    preparedInputs = getTotalNumInputChannels();
+    preparedOutputs = getTotalNumOutputChannels();
+    const bool surround = preparedOutputs == surroundChannels;
+    drySamples.setSize(preparedInputs, blockSize);
+    reverbMeters.prepare(sampleRate, juce::jmin(preparedOutputs, ReverbMeterState::maxChannels));
+    signalMeters.prepare(sampleRate, preparedInputs, preparedOutputs);
+    lateBypassSamples.setSize(preparedOutputs, blockSize);
     roomFadeHalfSamples = juce::jmax(1, juce::roundToInt(sampleRate * ParameterSmoothing::seconds * 0.5));
     roomWetGain.reset(roomFadeHalfSamples);
     roomWetGain.setCurrentAndTargetValue(1.0f);
     roomFadeRemaining = 0;
-    for (auto& mixer : mDWM)
-        mixer->prepare(sampleRate);
-    for (auto& late : mLatRev)
-        late->setSamplingRate(static_cast<float>(sampleRate));
+    for (int channel = 0; channel < preparedOutputs; ++channel)
+    {
+        if (surround && channel == lfeChannel)
+            continue;
+        mDWM[channel].prepare(sampleRate);
+        if (mLatRev[channel] == nullptr)
+            mLatRev[channel] = std::make_unique<LateReverbManager<double>>();
+        mLatRev[channel]->setSamplingRate(static_cast<float>(sampleRate));
+    }
+    for (size_t group = 1; group < rooms.size(); ++group)
+    {
+        if (surround && rooms[group] == nullptr)
+            rooms[group] = std::make_unique<ConvolutionManager<float>>();
+        else if (!surround)
+            rooms[group].reset();
+    }
 
     // Apply the restored settings immediately before processing begins.
-    parameterManager->applyParametersToDSP(true);
-    mConMan->prepare(sampleRate, blockSize, getTotalNumOutputChannels());
+    parameterManager->applyParametersToDSP(preparedOutputs, true);
+    rooms[0]->prepare(sampleRate, blockSize, juce::jmin(preparedOutputs, 2));
+    if (surround)
+    {
+        rooms[1]->prepare(sampleRate, blockSize, 1);
+        rooms[2]->prepare(sampleRate, blockSize, 2);
+    }
     for (auto& mixer : earlyReflectionsMix)
     {
         mixer.prepare(sampleRate);
@@ -230,8 +246,8 @@ void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
         mixer.prepare(sampleRate);
         mixer.injectProportion(parameterManager->getLateReverbMix(), true);
     }
-    stereoBleed.prepare(sampleRate, mConMan->getLongestRT60Seconds(), parameterManager->getStereoBleedGain(),
-                        mConMan->getActiveRT60Seconds(), parameterManager->getBleedDelayPercent());
+    stereoBleed.prepare(sampleRate, rooms[0]->getLongestRT60Seconds(), parameterManager->getStereoBleedGain(),
+                        rooms[0]->getActiveRT60Seconds(), parameterManager->getBleedDelayPercent());
 }
 
 void HybridrevjoAudioProcessor::releaseResources()
@@ -239,15 +255,23 @@ void HybridrevjoAudioProcessor::releaseResources()
     drySamples.setSize(0, 0);
     lateBypassSamples.setSize(0, 0);
     reverbMeters.reset();
+    signalMeters.reset();
 }
 
 bool HybridrevjoAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
     const auto input = layouts.getMainInputChannelSet();
     const auto output = layouts.getMainOutputChannelSet();
-    return (input == juce::AudioChannelSet::mono() && output == juce::AudioChannelSet::mono())
+    const auto surround = juce::AudioChannelSet::create5point1();
+    return (input == surround && output == surround)
+        || (input == juce::AudioChannelSet::mono() && output == juce::AudioChannelSet::mono())
         || ((input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo())
             && output == juce::AudioChannelSet::stereo());
+}
+
+void HybridrevjoAudioProcessor::processorLayoutsChanged()
+{
+    signalMeters.setLayout(getTotalNumInputChannels(), getTotalNumOutputChannels());
 }
 
 void HybridrevjoAudioProcessor::updateRoomTransition(float bleedDelayPercent)
@@ -258,17 +282,21 @@ void HybridrevjoAudioProcessor::updateRoomTransition(float bleedDelayPercent)
     if (roomWetGain.getTargetValue() == 0.0f)
     {
         // Replace the IR and clear the old reverb state at the silent midpoint.
-        if (mConMan->applyPendingRoomChange())
+        if (rooms[0]->applyPendingRoomChange())
         {
+            for (size_t group = 1; group < rooms.size(); ++group)
+                if (rooms[group] != nullptr)
+                    rooms[group]->applyPendingRoomChange();
             for (auto& late : mLatRev)
-                late->clear();
-            stereoBleed.reset(stereoBleed.delayInSamples(mConMan->getActiveRT60Seconds(), bleedDelayPercent));
+                if (late != nullptr)
+                    late->clear();
+            stereoBleed.reset(stereoBleed.delayInSamples(rooms[0]->getActiveRT60Seconds(), bleedDelayPercent));
         }
 
         roomWetGain.setTargetValue(1.0f);
         roomFadeRemaining = roomFadeHalfSamples;
     }
-    else if (mConMan->hasPendingRoomChange())
+    else if (rooms[0]->hasPendingRoomChange())
     {
         roomWetGain.setTargetValue(0.0f);
         roomFadeRemaining = roomFadeHalfSamples;
@@ -281,20 +309,26 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     const auto inputChannels = getTotalNumInputChannels();
     const auto outputChannels = getTotalNumOutputChannels();
     const auto blockSize = drySamples.getNumSamples();
-    if (blockSize == 0 || inputChannels == 0 || outputChannels == 0)
+    const bool surround = outputChannels == surroundChannels;
+    if (blockSize == 0 || inputChannels == 0 || outputChannels == 0
+        || inputChannels != preparedInputs || outputChannels != preparedOutputs)
     {
         buffer.clear();
         return;
     }
 
-    parameterManager->applyParametersToDSP();
+    parameterManager->applyParametersToDSP(outputChannels);
     const auto earlyMix = parameterManager->getEarlyReflectionsMix();
-    for (auto& mixer : earlyReflectionsMix)
-        mixer.injectProportion(earlyMix, false);
     const auto lateMix = parameterManager->getLateReverbMix();
-    for (auto& mixer : lateReverbMix)
-        mixer.injectProportion(lateMix, false);
+    for (int channel = 0; channel < outputChannels; ++channel)
+    {
+        earlyReflectionsMix[channel].injectProportion(earlyMix, false);
+        lateReverbMix[channel].injectProportion(lateMix, false);
+    }
     const bool meter = reverbMeters.beginBlock(earlyMix, lateMix);
+    const bool meterIO = signalMeters.beginBlock();
+    if (meterIO)
+        signalMeters.measure(SignalMeterState::Port::input, buffer);
     const auto bleedGain = parameterManager->getStereoBleedGain();
     const auto bleedDelayPercent = parameterManager->getBleedDelayPercent();
     auto wet = juce::dsp::AudioBlock<float>(buffer).getSubsetChannelBlock(0, outputChannels);
@@ -314,37 +348,52 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             buffer.copyFrom(1, offset, drySamples, 0, 0, count);
 
         auto wetChunk = wet.getSubBlock(offset, count);
-        mConMan->processBlock(wetChunk);
+        auto front = wetChunk.getSubsetChannelBlock(0, juce::jmin(outputChannels, 2));
+        rooms[0]->processBlock(front);
+        if (surround)
+        {
+            auto centre = wetChunk.getSubsetChannelBlock(2, 1);
+            auto surrounds = wetChunk.getSubsetChannelBlock(4, 2);
+            rooms[1]->processBlock(centre);
+            rooms[2]->processBlock(surrounds);
+        }
 
         for (int channel = 0; channel < outputChannels; ++channel)
         {
             const auto* dry = drySamples.getReadPointer(inputChannels == 1 ? 0 : channel);
+            if (surround && channel == lfeChannel)
+                continue;
             auto* early = wetChunk.getChannelPointer(channel);
-            if (meter)
+            const bool meterChannel = meter && channel < ReverbMeterState::maxChannels;
+            if (meterChannel)
             {
                 auto& accumulator = reverbMeters.accumulator(channel);
                 auto gain = earlyReflectionsMix[channel].wetGainSmoother();
                 for (int i = 0; i < count; ++i)
+                {
+                    accumulator.add(ReverbMeterState::dry, dry[i]);
                     accumulator.add(ReverbMeterState::early, early[i] * gain.getNextValue());
+                }
             }
             earlyReflectionsMix[channel].processBuffer(dry, early, count);
             lateBypassSamples.copyFrom(channel, 0, early, count);
-            if (meter)
+            if (meterChannel)
                 mLatRev[channel]->processMeteredBuffer(early, count, reverbMeters.accumulator(channel),
                                                       lateReverbMix[channel].wetGainSmoother());
             else
                 mLatRev[channel]->processBuffer(early, count);
         }
         if (meter)
-            reverbMeters.finishChunk(count, outputChannels);
+            reverbMeters.finishChunk(count, juce::jmin(outputChannels, ReverbMeterState::maxChannels));
 
-        if (outputChannels == 2)
-            stereoBleed.process(wetChunk, bleedGain,
-                                stereoBleed.delayInSamples(mConMan->getActiveRT60Seconds(), bleedDelayPercent));
+        if (outputChannels >= 2)
+            stereoBleed.process(front, bleedGain,
+                                stereoBleed.delayInSamples(rooms[0]->getActiveRT60Seconds(), bleedDelayPercent));
 
         for (int channel = 0; channel < outputChannels; ++channel)
-            lateReverbMix[channel].processBuffer(lateBypassSamples.getReadPointer(channel),
-                                               wetChunk.getChannelPointer(channel), count);
+            if (!surround || channel != lfeChannel)
+                lateReverbMix[channel].processBuffer(lateBypassSamples.getReadPointer(channel),
+                                                   wetChunk.getChannelPointer(channel), count);
 
         if (roomFadeRemaining > 0)
         {
@@ -355,10 +404,16 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         for (int channel = 0; channel < outputChannels; ++channel)
         {
             const auto* dry = drySamples.getReadPointer(inputChannels == 1 ? 0 : channel);
-            mDWM[channel]->processBuffer(dry, wetChunk.getChannelPointer(channel), count);
+            // The LFE channel is carried through without room processing or crossfeed.
+            if (surround && channel == lfeChannel)
+                buffer.copyFrom(channel, offset, dry, count);
+            else
+                mDWM[channel].processBuffer(dry, wetChunk.getChannelPointer(channel), count);
         }
         offset += count;
     }
+    if (meterIO)
+        signalMeters.measure(SignalMeterState::Port::output, buffer);
 }
 
 //==============================================================================

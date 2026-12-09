@@ -312,9 +312,10 @@ private:
             const auto input = inSamp + fdnMat->lastOutAtChan(i);
             if constexpr (Meter)
             {
+                meter->add(ReverbMeterState::firstCombInput + i, input * wetGain);
                 float tap = 0.0f;
                 x_matIn_[i] = lbcfCH[i]->template tick<true>(input, &tap);
-                meter->add(ReverbMeterState::firstComb + i, tap * wetGain);
+                meter->add(ReverbMeterState::firstCombOutput + i, tap * wetGain);
             }
             else
                 x_matIn_[i] = lbcfCH[i]->tick(input);

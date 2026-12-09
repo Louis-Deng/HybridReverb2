@@ -7,7 +7,7 @@
               pluginVST3Category="Fx,Reverb,Stereo" pluginAAXCategory="8,8192"
               pluginVSTCategory="kPlugCategEffect" maxBinaryFileSize="20971520"
               pluginName="Rebirberator 2" pluginCode="Hrb2" pluginManufacturerCode="LDSP"
-              version="2.4.03" pluginChannelConfigs="{1,1}, {1,2}, {2,2}">
+              version="2.5.00" pluginChannelConfigs="{1,1}, {1,2}, {2,2}, {6,6}">
   <MAINGROUP id="zECeUI" name="hybridrevjo">
     <GROUP id="{A3727F7F-C474-E93B-BF15-FE140D277FBD}" name="MISC">
       <FILE id="Y5AA1N" name="README.md" compile="0" resource="0" file="README.md"/>
@@ -46,6 +46,9 @@
     <GROUP id="{CB5125CB-D144-4860-6544-AD397705556E}" name="Source">
       <FILE id="rvmt01" name="ReverbMeterState.h" compile="0" resource="0" file="Source/ReverbMeterState.h"/>
       <FILE id="rvmt02" name="ReverbMeterPanel.h" compile="0" resource="0" file="Source/ReverbMeterPanel.h"/>
+      <FILE id="sgmt01" name="SignalMeterState.h" compile="0" resource="0" file="Source/SignalMeterState.h"/>
+      <FILE id="sgmt02" name="SignalMeterPanel.h" compile="0" resource="0" file="Source/SignalMeterPanel.h"/>
+      <FILE id="rvmt03" name="ReverbGlowGraph.h" compile="0" resource="0" file="Source/ReverbGlowGraph.h"/>
       <FILE id="stbld1" name="StereoBleed.h" compile="0" resource="0" file="Source/StereoBleed.h"/>
       <FILE id="de210X" name="ParameterManager.cpp" compile="1" resource="0"
             file="Source/ParameterManager.cpp"/>

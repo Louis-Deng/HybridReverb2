@@ -7,10 +7,12 @@
 class ReverbMeterState
 {
 public:
-    static constexpr int early = 0;
-    static constexpr int firstComb = 1;
+    static constexpr int dry = 0;
+    static constexpr int early = dry + 1;
     static constexpr int combCount = 16;
-    static constexpr int matrix = firstComb + combCount;
+    static constexpr int firstCombInput = early + 1;
+    static constexpr int firstCombOutput = firstCombInput + combCount;
+    static constexpr int matrix = firstCombOutput + combCount;
     static constexpr int firstAllPass = matrix + 1;
     static constexpr int allPassCount = 4;
     static constexpr int tapCount = firstAllPass + allPassCount;
@@ -91,6 +93,8 @@ public:
     int channels() const noexcept { return activeChannels.load(std::memory_order_relaxed); }
     bool isMuted(int tap) const noexcept
     {
+        if (tap == dry)
+            return false;
         return (tap == early ? earlyMuted : lateMuted).load(std::memory_order_relaxed);
     }
 
