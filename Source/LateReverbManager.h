@@ -52,15 +52,6 @@ public:
         matrixBlend.reset(samplingRate, ParameterSmoothing::seconds);
     }
 
-    void releaseResources() noexcept
-    {
-        for (auto& comb : lbcfCH)
-            comb->releaseResources();
-        for (auto& allPass : apCH)
-            allPass->releaseResources();
-        pArr = {};
-    }
-
     void clear()
     {
         for (auto& comb : lbcfCH)
@@ -73,18 +64,20 @@ public:
         outSamp_ = 0;
     }
 
-    void processBuffer(const float* input, float* output, int count)
+    /// process buffered input (R+W Permission): apply sample-wise tick calculation, and replace buffer with output.
+    void processBuffer(float* buffer, int numSamps)
     {
-        for (int i = 0; i < count; ++i)
-            output[i] = static_cast<float>(tick(input[i]));
+        for (int i = 0; i < numSamps; i++)
+        {
+            *(buffer + i) = tick(*(buffer + i));
+        }
     }
 
-    // Advance a copy of the mix smoother so meter taps use the output gain without advancing the mix itself.
-    void processMeteredBuffer(const float* input, float* output, int count, ReverbMeterState::Channel& meter,
+    void processMeteredBuffer(float* buffer, int count, ReverbMeterState::Channel& meter,
                               juce::SmoothedValue<double> wetGain)
     {
         for (int i = 0; i < count; ++i)
-            output[i] = static_cast<float>(tick<true>(input[i], &meter, wetGain.getNextValue()));
+            buffer[i] = static_cast<float>(tick<true>(buffer[i], &meter, wetGain.getNextValue()));
     }
 
     /// sets all 16 LBCF delay line lengths, call this only after prepareToPlay(); aka after fs has been set
@@ -114,8 +107,7 @@ public:
          thv = round(thv);
          parr = primegen(19,suml/2);
          */
-        // Scale the total comb delay with RT60, then distribute it by ratio and snap each line to a prime.
-        // For a line of L samples, feedback gain 10^(-3 L / (fs RT60)) gives a 60 dB amplitude drop in RT60.
+        // below algorithm finds N (FIXED #Ch) lengths based on fs_ and t60, Gcs and Gk
         float t60insamp = fs_ * t60;
         float suml = t60insamp * (0.33 / 4 * MATDIM);
 
@@ -178,8 +170,7 @@ public:
 
          end
          */
-        // Solve the feedback decay equation for the longest all-pass delay at fixed gain 0.708.
-        // Shorter stages use successively smaller delay ratios to spread echoes across time.
+        // below algorithm finds 8 (FIXED #Pipe) lengths based on fs_ and t60
         const auto maxLength = fs_ * t60 * std::log10(1.0f / 0.708f) / 3.0f;
 
         for (int i = 0; i < APCASC; i++)
@@ -191,8 +182,13 @@ public:
         //DBG("************************************************");
     }
 
-    // Inspect the current comb lengths on the DSP owner thread. A caller retaining a snapshot must copy them.
-    const std::vector<float>& getExclusionVector() const noexcept { return lbcfLengths_; }
+    // maybe put this in t60ToAPLengths?
+    std::vector<float> getExclusionVector() const
+    {
+        // send a copy of lbcfLengths
+        std::vector<float> exclVec = lbcfLengths_;
+        return exclVec;
+    }
 
     void changeModulationAmp(float modAmp, bool immediate)
     {
@@ -312,26 +308,29 @@ private:
     template <bool Meter = false>
     SignalType tick(SignalType inSamp, ReverbMeterState::Channel* meter = nullptr, double wetGain = 0.0)
     {
-        // Each low-pass comb receives the input plus its feedback from the previous sample.
+        // input to LBCF
+
+        // LBCF to matrix
         for (int i = 0; i < MATDIM; i++)
         {
             const auto input = inSamp + fdnMat->lastOutAtChan(i);
             if constexpr (Meter)
             {
+                meter->add(ReverbMeterState::firstCombInput + i, input * wetGain);
                 float tap = 0.0f;
                 x_matIn_[i] = lbcfCH[i]->template tick<true>(input, &tap);
-                meter->add(ReverbMeterState::firstComb + i, tap * wetGain);
+                meter->add(ReverbMeterState::firstCombOutput + i, tap * wetGain);
             }
             else
                 x_matIn_[i] = lbcfCH[i]->tick(input);
         }
 
-        // Redistribute comb outputs across the feedback network and sum them for the diffusion cascade.
+        // matrix to correction
         x_pipethru_ = fdnMat->tick(x_matIn_, matrixBlend.getNextValue());
         if constexpr (Meter)
             meter->add(ReverbMeterState::matrix, x_pipethru_ * wetGain);
 
-        // Cascaded all-pass sections increase echo density while preserving magnitude at fixed delay.
+        // correction to AP
 
         for (int i = 0; i < APCASC; i++)
         {

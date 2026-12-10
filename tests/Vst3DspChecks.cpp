@@ -304,8 +304,8 @@ void checkStageMix(juce::AudioPluginInstance& plugin, Probe& test, const char* n
     constexpr int length = blockSize * 48;
     auto& mix = test.parameter(name);
     auto& otherMix = test.parameter(checkLateStage ? "Early Reflections Mix" : "Late Reverb Mix");
-    require(std::abs(mix.getDefaultValue() - 0.5f) < 1e-5f,
-            std::string(name) + " default is outside the knob midpoint");
+    require(std::abs(mix.getDefaultValue() - mix.getValueForText("100")) < 1e-5f,
+            std::string(name) + " does not default to 100%");
 
     const auto render = [&](float position)
     {
@@ -355,6 +355,55 @@ void checkStageMix(juce::AudioPluginInstance& plugin, Probe& test, const char* n
             if (!(std::abs(boosted.getSample(channel, sample) - 1.5f * wetSample) < 1e-6f))
                 throw std::runtime_error(std::string(name) + " at 150% did not boost the wet path by 1.5x");
         }
+}
+
+void checkSurroundRouting(juce::AudioPluginInstance& plugin, Probe& test)
+{
+    constexpr int channels = 6;
+    constexpr int lfe = 3;
+    constexpr int blockSize = 512;
+    constexpr int length = 64 * blockSize;
+    constexpr float impulse = 0.125f;
+    test.defaults();
+    auto& mix = test.parameter("Dry/Wet Mix");
+    mix.setValueNotifyingHost(mix.getValueForText("100"));
+    test.parameter("Stereo Bleed").setValueNotifyingHost(0.0f);
+
+    const auto render = [&](bool lfeOnly)
+    {
+        juce::AudioBuffer<float> audio(channels, length);
+        audio.clear();
+        for (int channel = 0; channel < channels; ++channel)
+            if (!lfeOnly || channel == lfe)
+                audio.setSample(channel, channel, impulse);
+
+        plugin.prepareToPlay(48000.0, blockSize);
+        juce::MidiBuffer midi;
+        for (int offset = 0; offset < length; offset += blockSize)
+        {
+            juce::AudioBuffer<float> block(audio.getArrayOfWritePointers(), channels, offset, blockSize);
+            plugin.processBlock(block, midi);
+        }
+        plugin.releaseResources();
+        return audio;
+    };
+
+    const auto isolated = render(true);
+    const auto full = render(false);
+    for (int sample = 0; sample < length; ++sample)
+    {
+        const float expected = sample == lfe ? impulse : 0.0f;
+        require(isolated.getSample(lfe, sample) == expected && full.getSample(lfe, sample) == expected,
+                "The LFE channel must pass through unchanged");
+    }
+    for (int channel = 0; channel < channels; ++channel)
+    {
+        if (channel == lfe)
+            continue;
+        require(isolated.getMagnitude(channel, 0, length) < 1.0e-7f, "LFE leaked into another channel");
+        require(full.getMagnitude(channel, blockSize, length - blockSize) > 1.0e-6f,
+                "Missing reverb tail on 5.1 channel " + std::to_string(channel));
+    }
 }
 
 void checkRoomTail(Probe& test)
@@ -438,6 +487,10 @@ int runVst3DspCheck(const char* pluginPath, const juce::String& name, double p99
         else if (name == "prefilter-state")
         {
             run(stereoLarge, checkToggleState);
+        }
+        else if (name == "surround-routing")
+        {
+            run({48000, 512, 6, 6}, checkSurroundRouting);
         }
         else
         {

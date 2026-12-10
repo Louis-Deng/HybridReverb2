@@ -15,11 +15,14 @@ public:
     static constexpr auto earlyReflectionsMixID = "09-early-reflections-mix";
     static constexpr auto lateReverbMixID = "10-late-reverb-mix";
 
-    ParameterManager(juce::AudioProcessorValueTreeState& state, DWmixer<double>& mixerLeft, DWmixer<double>& mixerRight,
-                     LateReverbManager<double>& lateLeft, LateReverbManager<double>& lateRight,
-                     ConvolutionManager<float>& convolution);
+    static constexpr int maxChannels = 6;
+    using MixerBank = std::array<DWmixer<double>, maxChannels>;
+    using LateBank = std::array<std::unique_ptr<LateReverbManager<double>>, maxChannels>;
+    using RoomBank = std::array<std::unique_ptr<ConvolutionManager<float>>, 3>;
 
-    void applyParametersToDSP(bool force = false);
+    ParameterManager(juce::AudioProcessorValueTreeState&, MixerBank&, LateBank&, RoomBank&);
+
+    void applyParametersToDSP(int channels, bool force = false);
     double getDecayTime() const noexcept;
     float getEarlyReflectionsMix() const noexcept
     {
@@ -30,9 +33,9 @@ public:
     float getBleedDelayPercent() const noexcept { return bleedDelay->load(std::memory_order_relaxed); }
 
 private:
-    DWmixer<double>* const mixers[2];
-    LateReverbManager<double>* const lateReverbs[2];
-    ConvolutionManager<float>& convolution;
+    MixerBank& mixers;
+    LateBank& lateReverbs;
+    RoomBank& convolutions;
 
     const std::atomic<float>* const mix;
     const std::atomic<float>* const room;

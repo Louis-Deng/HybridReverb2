@@ -1,0 +1,540 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="807" height="940" viewBox="-27 -12 807 940">
+<title>Louis Hybrid Reverb editor layout</title>
+<desc>The plugin editor has five visible room choices in Early Reflections and translucent bars proportional to their RT60 in seconds. Each of the eight main dial-and-label groups fits a centered 88-unit square within its 109.6-unit grid cell. The control panels occupy a two-row, five-column grid of 109.6-unit squares with 9-unit gutters. Rotary labels switch to example values while hovered, pressed, or keyboard-focused. The header leaves 20 units above the first grid row. The input and output meter banks each use up to six lanes, with two columns of values shown on hover. Set data-layout to 5.1 on the signal-meters group to view the six-channel layout. The drawing below the editor shows the glow footprints and display bounds.</desc>
+<defs>
+  <clipPath id="graph"><rect x="56" y="-104" width="837" height="208"/></clipPath>
+  <linearGradient id="level">
+    <stop stop-color="white" stop-opacity=".48"/>
+    <stop offset=".48" stop-color="white"/>
+    <stop offset="1" stop-color="white" stop-opacity=".54"/>
+  </linearGradient>
+  <mask id="fade" maskContentUnits="objectBoundingBox">
+    <rect width="1" height="1" fill="url(#level)"/>
+  </mask>
+  <clipPath id="glow-field"><rect x="56" y="-104" width="837" height="208"/></clipPath>
+  <linearGradient id="flow-color" gradientUnits="userSpaceOnUse" x1="56" y1="0" x2="893" y2="0">
+    <stop offset="0.00000" stop-color="#a3f0d4"/>
+    <stop offset="0.01673" stop-color="#8be4cb"/>
+    <stop offset="0.06213" stop-color="#63d4bc"/>
+    <stop offset="0.14098" stop-color="#63d4bc"/>
+    <stop offset="0.23178" stop-color="#70cbd6"/>
+    <stop offset="0.32616" stop-color="#77bfeb"/>
+    <stop offset="0.46953" stop-color="#77bfeb"/>
+    <stop offset="0.54002" stop-color="#92bfd8"/>
+    <stop offset="0.57348" stop-color="#b2c0c2"/>
+    <stop offset="0.62605" stop-color="#efb36e"/>
+    <stop offset="0.64397" stop-color="#efb36e"/>
+    <stop offset="0.69654" stop-color="#d2aabd"/>
+    <stop offset="0.77419" stop-color="#b9a2f5"/>
+    <stop offset="1.00000" stop-color="#b9a2f5"/>
+  </linearGradient>
+  <filter id="spread" filterUnits="userSpaceOnUse" x="-140" y="-204" width="1230" height="408" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="56 24"/>
+  </filter>
+  <filter id="soft-light" filterUnits="userSpaceOnUse" x="-140" y="-204" width="1230" height="408" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="27 12"/>
+  </filter>
+  <filter id="dry-edge" filterUnits="userSpaceOnUse" x="-140" y="-204" width="1230" height="408" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="2.2 5.5"/>
+  </filter>
+  <radialGradient id="cloud-light">
+    <stop stop-color="white"/>
+    <stop offset=".55" stop-color="white" stop-opacity=".78"/>
+    <stop offset="1" stop-color="white" stop-opacity="0"/>
+  </radialGradient>
+  <mask id="cloud-falloff" maskContentUnits="objectBoundingBox">
+    <rect width="1" height="1" fill="url(#cloud-light)"/>
+  </mask>
+
+  <filter id="early-spread" filterUnits="userSpaceOnUse" x="-140" y="-204" width="1230" height="408" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="35 15"/>
+  </filter>
+  <filter id="early-soft-light" filterUnits="userSpaceOnUse" x="-140" y="-204" width="1230" height="408" color-interpolation-filters="sRGB">
+    <feGaussianBlur stdDeviation="16 8"/>
+  </filter>
+<style>text { font-family: "DejaVu Sans", sans-serif; font-weight: 400; }
+#signal-meters .meter-value { visibility: hidden; }
+#signal-meters .surround-port { display: none; }
+#signal-meters[data-layout="5.1"] .stereo-port { display: none; }
+#signal-meters[data-layout="5.1"] .surround-port { display: inline; }
+#signal-meters[data-layout="5.1"] #meter-decibel-scale {
+  transform-origin: 0 107.5px;
+  transform: scaleY(.97166);
+}
+.control .control-value { visibility: hidden; }
+.control:active .control-value, .control:focus-visible .control-value { visibility: visible; }
+.control:active .control-name, .control:focus-visible .control-name { visibility: hidden; }
+svg:has(.rotary-control:active), svg:has(.rotary-control:active) * { cursor: none; }
+@media (hover: hover) {
+  .control:hover .control-value { visibility: visible; }
+  .control:hover .control-name { visibility: hidden; }
+  #signal-meters:hover .meter-value { visibility: visible; }
+  #signal-meters:hover .meter-port-label { visibility: hidden; }
+}
+#clearance-guides { display: none; }
+svg[data-show-grid="true"] #clearance-guides { display: inline; }
+</style>
+</defs>
+<rect x="-27" y="-12" width="807" height="940" rx="12" fill="#101415"/>
+<!-- Rotary drag behavior: hide the cursor for a captured rotary drag, keep tracking pointer movement,
+     and restore the cursor at its current screen position on release or cancellation. -->
+<g id="editor">
+<rect width="753" height="629" fill="#171b1c"/>
+<text x="15" y="30.60" font-size="20" fill="#eaf0ee" text-anchor="start">Louis Hybrid Reverb</text>
+<g id="early-reflections-panel">
+<rect x="15.5" y="80.5" width="228.2" height="129.6" rx="7" fill="#222829" stroke="#d3d6d6"/>
+<rect x="21" y="70" width="105" height="15" rx="0" fill="#171b1c"/>
+<text x="25" y="84.96" font-size="12" fill="#eaf0ee" text-anchor="start">Early Reflections</text>
+<g id="early-mix-control" class="control rotary-control" tabindex="0" aria-label="Early Mix" transform="translate(50 16)">
+<rect x="132" y="55" width="32" height="14" rx="0" fill="#171b1c"/>
+<rect x="128" y="48" width="40" height="39" fill="transparent"/>
+<circle cx="148" cy="64" r="7.5" fill="#111718"/>
+<path d="M 139.97,72.92 A 12 12 0 1 1 156.03,72.92" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 139.97,72.92 A 12 12 0 1 1 159.71,61.36" fill="none" stroke="#63d4bc" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M150.81,63.37 L155.14,62.39" stroke="#63d4bc" stroke-width="2"/>
+<text class="control-name" x="148" y="91.5" font-size="10" fill="#63d4bc" text-anchor="middle">Mix</text>
+<text class="control-value" visibility="hidden" x="148" y="91.5" font-size="10" fill="#a6b6b2" text-anchor="middle">100 %</text>
+</g>
+<g id="room-options" transform="translate(0 5)" role="radiogroup" aria-label="Room impulse response">
+  <g role="radio" aria-checked="true" aria-label="Aula Carolina, RT60 7.08 seconds">
+    <circle cx="43" cy="113" r="5" fill="#111718" stroke="#63d4bc" stroke-width="1.15"/>
+    <circle cx="43" cy="113" r="2.45" fill="#63d4bc"/>
+    <rect class="rt60-bar" x="52" y="105.5" width="129.00" height="15" rx="2.5" fill="#438e80" fill-opacity=".5"/>
+    <text x="56" y="116.8" font-size="11.5" fill="#eaf0ee">Aula Carolina</text>
+    <text class="rt60-value" x="224" y="116.6" font-size="10" fill="#a6b6b2" text-anchor="end">7.08 s</text>
+  </g>
+  <g role="radio" aria-checked="false" aria-label="Lecture, RT60 1.29 seconds">
+    <circle cx="43" cy="132" r="5" fill="#111718" stroke="#a6b6b2" stroke-width="1.15"/>
+    <rect class="rt60-bar" x="52" y="124.5" width="23.50" height="15" rx="2.5" fill="#438e80" fill-opacity=".5"/>
+    <text x="56" y="135.8" font-size="11.5" fill="#eaf0ee">Lecture</text>
+    <text class="rt60-value" x="224" y="135.6" font-size="10" fill="#a6b6b2" text-anchor="end">1.29 s</text>
+  </g>
+  <g role="radio" aria-checked="false" aria-label="Meeting, RT60 0.63 seconds">
+    <circle cx="43" cy="151" r="5" fill="#111718" stroke="#a6b6b2" stroke-width="1.15"/>
+    <rect class="rt60-bar" x="52" y="143.5" width="11.48" height="15" rx="2.5" fill="#438e80" fill-opacity=".5"/>
+    <text x="56" y="154.8" font-size="11.5" fill="#eaf0ee">Meeting</text>
+    <text class="rt60-value" x="224" y="154.6" font-size="10" fill="#a6b6b2" text-anchor="end">0.63 s</text>
+  </g>
+  <g role="radio" aria-checked="false" aria-label="Office, RT60 0.65 seconds">
+    <circle cx="43" cy="170" r="5" fill="#111718" stroke="#a6b6b2" stroke-width="1.15"/>
+    <rect class="rt60-bar" x="52" y="162.5" width="11.84" height="15" rx="2.5" fill="#438e80" fill-opacity=".5"/>
+    <text x="56" y="173.8" font-size="11.5" fill="#eaf0ee">Office</text>
+    <text class="rt60-value" x="224" y="173.6" font-size="10" fill="#a6b6b2" text-anchor="end">0.65 s</text>
+  </g>
+  <g role="radio" aria-checked="false" aria-label="Stairway, RT60 1.95 seconds">
+    <circle cx="43" cy="189" r="5" fill="#111718" stroke="#a6b6b2" stroke-width="1.15"/>
+    <rect class="rt60-bar" x="52" y="181.5" width="35.53" height="15" rx="2.5" fill="#438e80" fill-opacity=".5"/>
+    <text x="56" y="192.8" font-size="11.5" fill="#eaf0ee">Stairway</text>
+    <text class="rt60-value" x="224" y="192.6" font-size="10" fill="#a6b6b2" text-anchor="end">1.95 s</text>
+  </g>
+</g>
+</g>
+<g id="late-reverb-panel">
+<path d="M259.7 80.5 H473.9 Q480.9 80.5 480.9 87.5 V203.1 Q480.9 210.1 473.9 210.1
+H369.3 Q362.3 210.1 362.3 217.1 V321.7 Q362.3 328.7 355.3 328.7
+H22.5 Q15.5 328.7 15.5 321.7 V226.1 Q15.5 219.1 22.5 219.1 H245.7 Q252.7 219.1 252.7 212.1
+V87.5 Q252.7 80.5 259.7 80.5 Z" fill="#222829" stroke="#d3d6d6"/>
+<rect x="258.7" y="70" width="78" height="15" rx="0" fill="#171b1c"/>
+<text x="262.7" y="84.96" font-size="12" fill="#eaf0ee" text-anchor="start">Late Reverb</text>
+<g id="late-mix-control" class="control rotary-control" tabindex="0" aria-label="Late Mix" transform="translate(-4.6 16)">
+<rect x="424" y="55" width="32" height="14" rx="0" fill="#171b1c"/>
+<rect x="420" y="48" width="40" height="39" fill="transparent"/>
+<circle cx="440" cy="64" r="7.5" fill="#111718"/>
+<path d="M 431.97,72.92 A 12 12 0 1 1 448.03,72.92" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 431.97,72.92 A 12 12 0 1 1 451.71,61.36" fill="none" stroke="#b9a2f5" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M442.81,63.37 L447.14,62.39" stroke="#b9a2f5" stroke-width="2"/>
+<text class="control-name" x="440" y="91.5" font-size="10" fill="#b9a2f5" text-anchor="middle">Mix</text>
+<text class="control-value" visibility="hidden" x="440" y="91.5" font-size="10" fill="#a6b6b2" text-anchor="middle">100 %</text>
+</g>
+<g id="late-reverb-knob-grid">
+<g id="decay-time-knob" transform="translate(307.5 155.3)" class="control rotary-control" tabindex="0" aria-label="Decay Time">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 0 1 9.919,-40.963" fill="none" stroke="#77bfeb" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 2.380,-19.445 L 6.050,-29.921" stroke="#77bfeb" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#77bfeb" text-anchor="middle">Decay Time</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">3.2 s</text>
+</g>
+<g id="matrix-rotation-knob" transform="translate(426.1 155.3)" class="control rotary-control" tabindex="0" aria-label="Matrix Rotation">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 22.127,7.608" fill="none" stroke="#efb36e" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 5.310,-7.788 L 13.497,-0.292" stroke="#efb36e" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#efb36e" text-anchor="middle">Matrix Rotation</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">100.0 %</text>
+</g>
+<g id="mod-amount-knob" transform="translate(70.3 273.9)" class="control rotary-control" tabindex="0" aria-label="Mod Amount">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 0 1 12.604,-39.874" fill="none" stroke="#77bfeb" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 3.025,-19.184 L 7.688,-29.257" stroke="#77bfeb" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#77bfeb" text-anchor="middle">Mod Amount</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">14.3 samps</text>
+</g>
+<g id="mod-rate-knob" transform="translate(188.9 273.9)" class="control rotary-control" tabindex="0" aria-label="Mod Rate">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 0 1 13.899,-39.236" fill="none" stroke="#77bfeb" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 3.336,-19.031 L 8.479,-28.867" stroke="#77bfeb" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#77bfeb" text-anchor="middle">Mod Rate</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">1.47 Hz</text>
+</g>
+<g id="damping-knob" transform="translate(307.5 273.9)" class="control rotary-control" tabindex="0" aria-label="Damping">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 29.802,-9.208" fill="none" stroke="#77bfeb" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 7.152,-11.824 L 18.179,-10.550" stroke="#77bfeb" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#77bfeb" text-anchor="middle">Damping</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">8.5 atten</text>
+</g>
+</g>
+</g>
+<g id="output-panel">
+<path d="M496.9 80.5 H592.5 Q599.5 80.5 599.5 87.5 V321.7 Q599.5 328.7 592.5 328.7
+H378.3 Q371.3 328.7 371.3 321.7 V226.1 Q371.3 219.1 378.3 219.1
+H482.9 Q489.9 219.1 489.9 212.1 V87.5 Q489.9 80.5 496.9 80.5 Z" fill="#222829" stroke="#d3d6d6"/>
+<rect x="495.9" y="70" width="49" height="15" rx="0" fill="#171b1c"/>
+<text x="499.9" y="84.96" font-size="12" fill="#eaf0ee" text-anchor="start">Output</text>
+<g id="output-knob-grid">
+<g id="dry-wet-mix-knob" transform="translate(544.7 155.3)" class="control rotary-control" tabindex="0" aria-label="Dry/Wet Mix">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 0 1 0,-42.65" fill="none" stroke="#eaf0ee" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 0,-19.850 L 0,-30.950" stroke="#eaf0ee" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#eaf0ee" text-anchor="middle">Dry/Wet Mix</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">50 %</text>
+</g>
+<g id="stereo-bleed-knob" transform="translate(426.1 273.9)" class="control rotary-control" tabindex="0" aria-label="Stereo Bleed">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 24.636,-29.769" fill="none" stroke="#a6b6b2" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M 5.913,-16.759 L 15.028,-23.093" stroke="#a6b6b2" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">Stereo Bleed</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">35.0 %</text>
+</g>
+<g id="bleed-delay-knob" transform="translate(544.7 273.9)" class="control rotary-control" tabindex="0" aria-label="Bleed Delay">
+<rect class="dial-footprint" x="-44" y="-44" width="88" height="88" fill="transparent"/>
+<circle cx="0" cy="-12.65" r="25.5" fill="#111718"/>
+<path d="M -20.074,9.644 A 30 30 0 1 1 20.074,9.644" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -20.074,9.644 A 30 30 0 0 1 -0.000,-42.650" fill="none" stroke="#a6b6b2" stroke-width="2.7" stroke-linecap="round"/>
+<path d="M -0.000,-19.850 L -0.000,-30.950" stroke="#a6b6b2" stroke-width="2"/>
+<text class="control-name" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">Bleed Delay</text>
+<text class="control-value" visibility="hidden" x="0" y="40" font-size="10.5" fill="#a6b6b2" text-anchor="middle">3.0 %</text>
+</g>
+</g>
+</g>
+<g id="clearance-guides" fill="none" stroke-opacity=".8" stroke-dasharray="3 3" pointer-events="none">
+  <rect x="252.7" y="100.5" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="263.5" y="111.3" width="88" height="88" stroke="#63d4bc"/>
+  <rect x="371.3" y="100.5" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="382.1" y="111.3" width="88" height="88" stroke="#63d4bc"/>
+  <rect x="15.5" y="219.1" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="26.3" y="229.9" width="88" height="88" stroke="#63d4bc"/>
+  <rect x="134.1" y="219.1" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="144.9" y="229.9" width="88" height="88" stroke="#63d4bc"/>
+  <rect x="252.7" y="219.1" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="263.5" y="229.9" width="88" height="88" stroke="#63d4bc"/>
+  <rect x="489.9" y="100.5" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="500.7" y="111.3" width="88" height="88" stroke="#63d4bc"/>
+  <rect x="371.3" y="219.1" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="382.1" y="229.9" width="88" height="88" stroke="#63d4bc"/>
+  <rect x="489.9" y="219.1" width="109.6" height="109.6" stroke="#a6b6b2"/>
+  <rect x="500.7" y="229.9" width="88" height="88" stroke="#63d4bc"/>
+</g>
+<g id="signal-meters" data-layout="stereo">
+<rect x="609.5" y="80.5" width="128" height="533" rx="7" fill="#222829" stroke="#d3d6d6"/>
+<rect x="616" y="70" width="44" height="15" fill="#171b1c"/>
+<text x="619" y="84.96" font-size="12" fill="#eaf0ee">Meters</text>
+<g id="input-meter-pair" class="stereo-port">
+<rect x="620.25" y="107.5" width="14" height="423.5" rx="2" fill="#343e3f"/>
+<rect x="620.25" y="144.77" width="14" height="386.23" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="627.25" y="553" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-3.6</text>
+<rect x="641.75" y="107.5" width="14" height="423.5" rx="2" fill="#343e3f"/>
+<rect x="641.75" y="144.77" width="14" height="386.23" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="648.75" y="553" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-3.6</text>
+<text class="meter-port-label" x="638" y="553" font-size="9" fill="#eaf0ee" text-anchor="middle">Input</text>
+</g>
+<g id="output-meter-pair" class="stereo-port">
+<rect x="691.25" y="107.5" width="14" height="423.5" rx="2" fill="#343e3f"/>
+<rect x="691.25" y="381.93" width="14" height="149.07" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="698.25" y="553" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-45.6</text>
+<rect x="712.75" y="107.5" width="14" height="423.5" rx="2" fill="#343e3f"/>
+<rect x="712.75" y="334.50" width="14" height="196.50" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="719.75" y="553" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-37.2</text>
+<text class="meter-port-label" x="709" y="553" font-size="9" fill="#eaf0ee" text-anchor="middle">Output</text>
+</g>
+<g id="input-meter-surround" class="surround-port">
+<g aria-label="L">
+<rect x="617.50" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="617.50" y="143.71" width="5.17" height="375.29" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="627.25" y="537" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-3.6</text>
+</g>
+<g aria-label="R">
+<rect x="624.67" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="624.67" y="143.71" width="5.17" height="375.29" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="648.75" y="537" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-3.6</text>
+</g>
+<g aria-label="C">
+<rect x="631.83" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="631.83" y="170.05" width="5.17" height="348.95" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="627.25" y="547" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-8.4</text>
+</g>
+<g aria-label="LFE">
+<rect x="639.00" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="639.00" y="222.72" width="5.17" height="296.28" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="648.75" y="547" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-18.0</text>
+</g>
+<g aria-label="Ls">
+<rect x="646.17" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="646.17" y="190.90" width="5.17" height="328.10" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="627.25" y="557" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-12.2</text>
+</g>
+<g aria-label="Rs">
+<rect x="653.33" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="653.33" y="199.68" width="5.17" height="319.32" rx="2" fill="#63d4bc"/>
+<text class="meter-value" visibility="hidden" x="648.75" y="557" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-13.8</text>
+</g>
+<text class="meter-port-label" x="638" y="548" font-size="9" fill="#eaf0ee" text-anchor="middle">Input</text>
+</g>
+<g id="output-meter-surround" class="surround-port">
+<g aria-label="L">
+<rect x="688.50" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="688.50" y="374.15" width="5.17" height="144.85" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="698.25" y="537" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-45.6</text>
+</g>
+<g aria-label="R">
+<rect x="695.67" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="695.67" y="328.06" width="5.17" height="190.94" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="719.75" y="537" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-37.2</text>
+</g>
+<g aria-label="C">
+<rect x="702.83" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="702.83" y="357.14" width="5.17" height="161.86" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="698.25" y="547" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-42.5</text>
+</g>
+<g aria-label="LFE">
+<rect x="710.00" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="710.00" y="222.72" width="5.17" height="296.28" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="719.75" y="547" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-18.0</text>
+</g>
+<g aria-label="Ls">
+<rect x="717.17" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="717.17" y="338.49" width="5.17" height="180.51" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="698.25" y="557" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-39.1</text>
+</g>
+<g aria-label="Rs">
+<rect x="724.33" y="107.5" width="5.17" height="411.5" rx="2" fill="#343e3f"/>
+<rect x="724.33" y="351.11" width="5.17" height="167.89" rx="2" fill="#77bfeb"/>
+<text class="meter-value" visibility="hidden" x="719.75" y="557" font-size="7.5" fill="#eaf0ee" text-anchor="middle">-41.4</text>
+</g>
+<text class="meter-port-label" x="709" y="548" font-size="9" fill="#eaf0ee" text-anchor="middle">Output</text>
+</g>
+<g id="meter-decibel-scale">
+<title>Fixed scale from +3 dB to silence</title>
+<path d="M673.5 107.5 V531" stroke="#829493" stroke-opacity=".4"/>
+<path d="M659.5 107.50 h3 M684.5 107.50 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="102.50" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="110.30" font-size="8" fill="#a6b6b2" text-anchor="middle">+3 dB</text>
+<path d="M659.5 124.44 h3 M684.5 124.44 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="119.44" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="127.24" font-size="8" fill="#a6b6b2" text-anchor="middle">0 dB</text>
+<path d="M659.5 158.32 h3 M684.5 158.32 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="153.32" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="161.12" font-size="8" fill="#a6b6b2" text-anchor="middle">−6</text>
+<path d="M659.5 192.20 h3 M684.5 192.20 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="187.20" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="195.00" font-size="8" fill="#a6b6b2" text-anchor="middle">−12</text>
+<path d="M659.5 259.96 h3 M684.5 259.96 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="254.96" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="262.76" font-size="8" fill="#a6b6b2" text-anchor="middle">−24</text>
+<path d="M659.5 327.72 h3 M684.5 327.72 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="322.72" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="330.52" font-size="8" fill="#a6b6b2" text-anchor="middle">−36</text>
+<path d="M659.5 395.48 h3 M684.5 395.48 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="390.48" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="398.28" font-size="8" fill="#a6b6b2" text-anchor="middle">−48</text>
+<path d="M659.5 463.24 h3 M684.5 463.24 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="458.24" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="466.04" font-size="8" fill="#a6b6b2" text-anchor="middle">−60</text>
+<path d="M659.5 531.00 h3 M684.5 531.00 h3" stroke="#829493" stroke-opacity=".65"/>
+<rect x="662.5" y="526.00" width="22" height="10" fill="#222829"/>
+<text x="673.5" y="533.80" font-size="8" fill="#a6b6b2" text-anchor="middle">−∞</text>
+</g>
+<text x="673.5" y="570" font-size="8.5" fill="#a6b6b2" text-anchor="middle">dBFS</text>
+<g id="meter-mode" transform="translate(0 -61)"><title>Meter mode options: Peak, RMS, Voltage, LUFS</title>
+<rect x="616.5" y="642.5" width="114" height="24" rx="3" fill="#111718" stroke="#343e3f"/>
+<text x="622" y="657.63" font-size="11" fill="#eaf0ee" text-anchor="start">Peak</text>
+<path d="M706,653 l6,4 6,-4" fill="none" stroke="#63d4bc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+<g id="glow-graph" transform="translate(0 -61)">
+<rect x="15" y="405" width="585" height="270" rx="7" fill="#111718"/>
+<rect x="494" y="411" width="98" height="25" rx="5" fill="#405756"/>
+<text x="543" y="427.63" font-size="11" fill="#eaf0ee" text-anchor="middle">Glow graph</text>
+<text x="90.88" y="452.37" font-size="10.2" fill="#63d4bc" text-anchor="middle">Early Reflections</text>
+<text x="204.66" y="452.37" font-size="10.2" fill="#77bfeb" text-anchor="middle">LBCF inputs</text>
+<text x="301.96" y="452.37" font-size="10.2" fill="#77bfeb" text-anchor="middle">LBCF delay outputs</text>
+<text x="381.96" y="452.37" font-size="10.2" fill="#efb36e" text-anchor="middle">Matrix</text>
+<text x="506.15" y="452.37" font-size="10.2" fill="#b9a2f5" text-anchor="middle">All-pass</text>
+<g transform="translate(-23.0060 564) scale(0.696535 1.01923)" clip-path="url(#glow-field)">
+<g transform="scale(1 .68)">
+<g filter="url(#early-spread)">
+<path d="M21.92,-139.36 L318.41,-134.00 L318.41,134.00 L21.92,139.36 Z" fill="url(#flow-color)" fill-opacity="0.073"/>
+</g>
+<g filter="url(#spread)">
+<path d="M219.98,-114.19 L433.72,-91.51 L433.72,-66.50 L219.98,-86.86 Z" fill="url(#flow-color)" fill-opacity="0.080"/>
+<path d="M219.98,-100.78 L433.72,-80.99 L433.72,-55.96 L219.98,-73.46 Z" fill="url(#flow-color)" fill-opacity="0.085"/>
+<path d="M219.98,-87.38 L433.72,-70.45 L433.72,-45.42 L219.98,-60.06 Z" fill="url(#flow-color)" fill-opacity="0.118"/>
+<path d="M219.98,-73.98 L433.72,-59.91 L433.72,-34.91 L219.98,-46.65 Z" fill="url(#flow-color)" fill-opacity="0.151"/>
+<path d="M219.98,-60.57 L433.72,-49.37 L433.72,-24.37 L219.98,-33.25 Z" fill="url(#flow-color)" fill-opacity="0.167"/>
+<path d="M219.98,-47.17 L433.72,-38.85 L433.72,-13.82 L219.98,-19.84 Z" fill="url(#flow-color)" fill-opacity="0.118"/>
+<path d="M219.98,-33.77 L433.72,-28.31 L433.72,-3.28 L219.98,-6.44 Z" fill="url(#flow-color)" fill-opacity="0.049"/>
+<path d="M219.98,-20.36 L433.72,-17.77 L433.72,7.23 L219.98,6.96 Z" fill="url(#flow-color)" fill-opacity="0.030"/>
+<path d="M219.98,-6.96 L433.72,-7.23 L433.72,17.77 L219.98,20.36 Z" fill="url(#flow-color)" fill-opacity="0.062"/>
+<path d="M219.98,6.44 L433.72,3.28 L433.72,28.31 L219.98,33.77 Z" fill="url(#flow-color)" fill-opacity="0.091"/>
+<path d="M219.98,19.84 L433.72,13.82 L433.72,38.85 L219.98,47.17 Z" fill="url(#flow-color)" fill-opacity="0.090"/>
+<path d="M219.98,33.25 L433.72,24.37 L433.72,49.37 L219.98,60.57 Z" fill="url(#flow-color)" fill-opacity="0.074"/>
+<path d="M219.98,46.65 L433.72,34.91 L433.72,59.91 L219.98,73.98 Z" fill="url(#flow-color)" fill-opacity="0.071"/>
+<path d="M219.98,60.06 L433.72,45.42 L433.72,70.45 L219.98,87.38 Z" fill="url(#flow-color)" fill-opacity="0.070"/>
+<path d="M219.98,73.46 L433.72,55.96 L433.72,80.99 L219.98,100.78 Z" fill="url(#flow-color)" fill-opacity="0.077"/>
+<path d="M219.98,86.86 L433.72,66.50 L433.72,91.51 L219.98,114.19 Z" fill="url(#flow-color)" fill-opacity="0.058"/>
+<path d="M359.68,-108.24 L573.42,-74.90 L573.42,-53.30 L359.68,-83.24 Z" fill="url(#flow-color)" fill-opacity="0.264"/>
+<path d="M359.68,-95.49 L573.42,-66.36 L573.42,-44.76 L359.68,-70.46 Z" fill="url(#flow-color)" fill-opacity="0.255"/>
+<path d="M359.68,-82.73 L573.42,-57.80 L573.42,-36.20 L359.68,-57.70 Z" fill="url(#flow-color)" fill-opacity="0.197"/>
+<path d="M359.68,-69.95 L573.42,-49.26 L573.42,-27.66 L359.68,-44.94 Z" fill="url(#flow-color)" fill-opacity="0.173"/>
+<path d="M359.68,-57.18 L573.42,-40.71 L573.42,-19.11 L359.68,-32.18 Z" fill="url(#flow-color)" fill-opacity="0.173"/>
+<path d="M359.68,-44.43 L573.42,-32.17 L573.42,-10.57 L359.68,-19.40 Z" fill="url(#flow-color)" fill-opacity="0.140"/>
+<path d="M359.68,-31.66 L573.42,-23.62 L573.42,-2.02 L359.68,-6.63 Z" fill="url(#flow-color)" fill-opacity="0.112"/>
+<path d="M359.68,-18.88 L573.42,-15.08 L573.42,6.52 L359.68,6.12 Z" fill="url(#flow-color)" fill-opacity="0.164"/>
+<path d="M359.68,-6.12 L573.42,-6.52 L573.42,15.08 L359.68,18.88 Z" fill="url(#flow-color)" fill-opacity="0.326"/>
+<path d="M359.68,6.63 L573.42,2.02 L573.42,23.62 L359.68,31.66 Z" fill="url(#flow-color)" fill-opacity="0.435"/>
+<path d="M359.68,19.40 L573.42,10.57 L573.42,32.17 L359.68,44.43 Z" fill="url(#flow-color)" fill-opacity="0.368"/>
+<path d="M359.68,32.18 L573.42,19.11 L573.42,40.71 L359.68,57.18 Z" fill="url(#flow-color)" fill-opacity="0.236"/>
+<path d="M359.68,44.94 L573.42,27.66 L573.42,49.26 L359.68,69.95 Z" fill="url(#flow-color)" fill-opacity="0.175"/>
+<path d="M359.68,57.70 L573.42,36.20 L573.42,57.80 L359.68,82.73 Z" fill="url(#flow-color)" fill-opacity="0.153"/>
+<path d="M359.68,70.46 L573.42,44.76 L573.42,66.36 L359.68,95.49 Z" fill="url(#flow-color)" fill-opacity="0.134"/>
+<path d="M359.68,83.24 L573.42,53.30 L573.42,74.90 L359.68,108.24 Z" fill="url(#flow-color)" fill-opacity="0.110"/>
+<path d="M482.88,-106.65 L682.09,-78.30 L682.09,78.30 L482.88,106.65 Z" fill="url(#flow-color)" fill-opacity="0.197"/>
+<path d="M596.41,-78.30 L723.04,-69.53 L723.04,69.53 L596.41,78.30 Z" fill="url(#flow-color)" fill-opacity="0.241"/>
+<path d="M652.91,-69.53 L792.84,-60.75 L792.84,60.75 L652.91,69.53 Z" fill="url(#flow-color)" fill-opacity="0.172"/>
+<path d="M719.56,-60.75 L859.49,-51.98 L859.49,51.98 L719.56,60.75 Z" fill="url(#flow-color)" fill-opacity="0.189"/>
+<path d="M786.21,-51.98 L926.14,-43.20 L926.14,43.20 L786.21,51.98 Z" fill="url(#flow-color)" fill-opacity="0.111"/>
+</g>
+<g filter="url(#early-soft-light)">
+<path d="M21.92,-139.36 L318.41,-134.00 L318.41,134.00 L21.92,139.36 Z" fill="url(#flow-color)" fill-opacity="0.062" mask="url(#cloud-falloff)"/>
+</g>
+<g filter="url(#soft-light)">
+<path d="M219.98,-114.19 L433.72,-91.51 L433.72,-66.50 L219.98,-86.86 Z" fill="url(#flow-color)" fill-opacity="0.067" mask="url(#fade)"/>
+<path d="M219.98,-100.78 L433.72,-80.99 L433.72,-55.96 L219.98,-73.46 Z" fill="url(#flow-color)" fill-opacity="0.072" mask="url(#fade)"/>
+<path d="M219.98,-87.38 L433.72,-70.45 L433.72,-45.42 L219.98,-60.06 Z" fill="url(#flow-color)" fill-opacity="0.099" mask="url(#fade)"/>
+<path d="M219.98,-73.98 L433.72,-59.91 L433.72,-34.91 L219.98,-46.65 Z" fill="url(#flow-color)" fill-opacity="0.126" mask="url(#fade)"/>
+<path d="M219.98,-60.57 L433.72,-49.37 L433.72,-24.37 L219.98,-33.25 Z" fill="url(#flow-color)" fill-opacity="0.140" mask="url(#fade)"/>
+<path d="M219.98,-47.17 L433.72,-38.85 L433.72,-13.82 L219.98,-19.84 Z" fill="url(#flow-color)" fill-opacity="0.099" mask="url(#fade)"/>
+<path d="M219.98,-33.77 L433.72,-28.31 L433.72,-3.28 L219.98,-6.44 Z" fill="url(#flow-color)" fill-opacity="0.041" mask="url(#fade)"/>
+<path d="M219.98,-20.36 L433.72,-17.77 L433.72,7.23 L219.98,6.96 Z" fill="url(#flow-color)" fill-opacity="0.025" mask="url(#fade)"/>
+<path d="M219.98,-6.96 L433.72,-7.23 L433.72,17.77 L219.98,20.36 Z" fill="url(#flow-color)" fill-opacity="0.052" mask="url(#fade)"/>
+<path d="M219.98,6.44 L433.72,3.28 L433.72,28.31 L219.98,33.77 Z" fill="url(#flow-color)" fill-opacity="0.077" mask="url(#fade)"/>
+<path d="M219.98,19.84 L433.72,13.82 L433.72,38.85 L219.98,47.17 Z" fill="url(#flow-color)" fill-opacity="0.076" mask="url(#fade)"/>
+<path d="M219.98,33.25 L433.72,24.37 L433.72,49.37 L219.98,60.57 Z" fill="url(#flow-color)" fill-opacity="0.063" mask="url(#fade)"/>
+<path d="M219.98,46.65 L433.72,34.91 L433.72,59.91 L219.98,73.98 Z" fill="url(#flow-color)" fill-opacity="0.059" mask="url(#fade)"/>
+<path d="M219.98,60.06 L433.72,45.42 L433.72,70.45 L219.98,87.38 Z" fill="url(#flow-color)" fill-opacity="0.058" mask="url(#fade)"/>
+<path d="M219.98,73.46 L433.72,55.96 L433.72,80.99 L219.98,100.78 Z" fill="url(#flow-color)" fill-opacity="0.065" mask="url(#fade)"/>
+<path d="M219.98,86.86 L433.72,66.50 L433.72,91.51 L219.98,114.19 Z" fill="url(#flow-color)" fill-opacity="0.048" mask="url(#fade)"/>
+<path d="M359.68,-108.24 L573.42,-74.90 L573.42,-53.30 L359.68,-83.24 Z" fill="url(#flow-color)" fill-opacity="0.221" mask="url(#fade)"/>
+<path d="M359.68,-95.49 L573.42,-66.36 L573.42,-44.76 L359.68,-70.46 Z" fill="url(#flow-color)" fill-opacity="0.214" mask="url(#fade)"/>
+<path d="M359.68,-82.73 L573.42,-57.80 L573.42,-36.20 L359.68,-57.70 Z" fill="url(#flow-color)" fill-opacity="0.165" mask="url(#fade)"/>
+<path d="M359.68,-69.95 L573.42,-49.26 L573.42,-27.66 L359.68,-44.94 Z" fill="url(#flow-color)" fill-opacity="0.145" mask="url(#fade)"/>
+<path d="M359.68,-57.18 L573.42,-40.71 L573.42,-19.11 L359.68,-32.18 Z" fill="url(#flow-color)" fill-opacity="0.146" mask="url(#fade)"/>
+<path d="M359.68,-44.43 L573.42,-32.17 L573.42,-10.57 L359.68,-19.40 Z" fill="url(#flow-color)" fill-opacity="0.118" mask="url(#fade)"/>
+<path d="M359.68,-31.66 L573.42,-23.62 L573.42,-2.02 L359.68,-6.63 Z" fill="url(#flow-color)" fill-opacity="0.094" mask="url(#fade)"/>
+<path d="M359.68,-18.88 L573.42,-15.08 L573.42,6.52 L359.68,6.12 Z" fill="url(#flow-color)" fill-opacity="0.138" mask="url(#fade)"/>
+<path d="M359.68,-6.12 L573.42,-6.52 L573.42,15.08 L359.68,18.88 Z" fill="url(#flow-color)" fill-opacity="0.274" mask="url(#fade)"/>
+<path d="M359.68,6.63 L573.42,2.02 L573.42,23.62 L359.68,31.66 Z" fill="url(#flow-color)" fill-opacity="0.365" mask="url(#fade)"/>
+<path d="M359.68,19.40 L573.42,10.57 L573.42,32.17 L359.68,44.43 Z" fill="url(#flow-color)" fill-opacity="0.309" mask="url(#fade)"/>
+<path d="M359.68,32.18 L573.42,19.11 L573.42,40.71 L359.68,57.18 Z" fill="url(#flow-color)" fill-opacity="0.198" mask="url(#fade)"/>
+<path d="M359.68,44.94 L573.42,27.66 L573.42,49.26 L359.68,69.95 Z" fill="url(#flow-color)" fill-opacity="0.147" mask="url(#fade)"/>
+<path d="M359.68,57.70 L573.42,36.20 L573.42,57.80 L359.68,82.73 Z" fill="url(#flow-color)" fill-opacity="0.129" mask="url(#fade)"/>
+<path d="M359.68,70.46 L573.42,44.76 L573.42,66.36 L359.68,95.49 Z" fill="url(#flow-color)" fill-opacity="0.113" mask="url(#fade)"/>
+<path d="M359.68,83.24 L573.42,53.30 L573.42,74.90 L359.68,108.24 Z" fill="url(#flow-color)" fill-opacity="0.093" mask="url(#fade)"/>
+<path d="M482.88,-106.65 L682.09,-78.30 L682.09,78.30 L482.88,106.65 Z" fill="url(#flow-color)" fill-opacity="0.165" mask="url(#cloud-falloff)"/>
+<path d="M596.41,-78.30 L723.04,-69.53 L723.04,69.53 L596.41,78.30 Z" fill="url(#flow-color)" fill-opacity="0.203" mask="url(#cloud-falloff)"/>
+<path d="M652.91,-69.53 L792.84,-60.75 L792.84,60.75 L652.91,69.53 Z" fill="url(#flow-color)" fill-opacity="0.144" mask="url(#cloud-falloff)"/>
+<path d="M719.56,-60.75 L859.49,-51.98 L859.49,51.98 L719.56,60.75 Z" fill="url(#flow-color)" fill-opacity="0.159" mask="url(#cloud-falloff)"/>
+<path d="M786.21,-51.98 L926.14,-43.20 L926.14,43.20 L786.21,51.98 Z" fill="url(#flow-color)" fill-opacity="0.093" mask="url(#cloud-falloff)"/>
+</g>
+<rect x="56" y="-152" width="14" height="304" fill="url(#flow-color)" fill-opacity=".055"/>
+</g>
+</g>
+</g></g>
+<g id="glow-footprints" transform="translate(0 -61)">
+<text x="15" y="724.28" font-size="16" fill="#eaf0ee" text-anchor="start">Glow footprints and display bounds</text>
+<rect x="15" y="742" width="585" height="210" rx="7" fill="#111718" stroke="#343e3f"/>
+<text x="90.88" y="755.37" font-size="10.2" fill="#63d4bc" text-anchor="middle">Early Reflections</text>
+<text x="204.66" y="755.37" font-size="10.2" fill="#77bfeb" text-anchor="middle">LBCF inputs</text>
+<text x="301.96" y="755.37" font-size="10.2" fill="#77bfeb" text-anchor="middle">LBCF delay outputs</text>
+<text x="381.96" y="755.37" font-size="10.2" fill="#efb36e" text-anchor="middle">Matrix</text>
+<text x="506.15" y="755.37" font-size="10.2" fill="#b9a2f5" text-anchor="middle">All-pass</text>
+<g transform="translate(-23.0060 851) scale(0.696535 .88)">
+<path d="M257.00 -104 V104" stroke="#829493" stroke-opacity=".5" stroke-dasharray="2 4"/>
+<path d="M396.70 -104 V104" stroke="#829493" stroke-opacity=".5" stroke-dasharray="2 4"/>
+<path d="M536.40 -104 V104" stroke="#829493" stroke-opacity=".5" stroke-dasharray="2 4"/>
+<path d="M626.40 -104 V104" stroke="#829493" stroke-opacity=".5" stroke-dasharray="2 4"/>
+<path d="M70.00 -104 V104" stroke="#829493" stroke-opacity=".5" stroke-dasharray="2 4"/>
+<g transform="scale(1 .68)">
+<rect x="56" y="-152" width="14" height="304" fill="#a3f0d4" fill-opacity=".09" stroke="#a3f0d4" stroke-width="1" stroke-opacity=".88"/>
+<path d="M21.92,-139.36 L318.41,-134.00 L318.41,134.00 L21.92,139.36 Z" fill="#63d4bc" fill-opacity=".055" stroke="#63d4bc" stroke-width="1" stroke-opacity=".86"/>
+<path d="M219.98,-114.19 L433.72,-91.51 L433.72,-66.50 L219.98,-86.86 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-100.78 L433.72,-80.99 L433.72,-55.96 L219.98,-73.46 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-87.38 L433.72,-70.45 L433.72,-45.42 L219.98,-60.06 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-73.98 L433.72,-59.91 L433.72,-34.91 L219.98,-46.65 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-60.57 L433.72,-49.37 L433.72,-24.37 L219.98,-33.25 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-47.17 L433.72,-38.85 L433.72,-13.82 L219.98,-19.84 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-33.77 L433.72,-28.31 L433.72,-3.28 L219.98,-6.44 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-20.36 L433.72,-17.77 L433.72,7.23 L219.98,6.96 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,-6.96 L433.72,-7.23 L433.72,17.77 L219.98,20.36 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,6.44 L433.72,3.28 L433.72,28.31 L219.98,33.77 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,19.84 L433.72,13.82 L433.72,38.85 L219.98,47.17 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,33.25 L433.72,24.37 L433.72,49.37 L219.98,60.57 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,46.65 L433.72,34.91 L433.72,59.91 L219.98,73.98 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,60.06 L433.72,45.42 L433.72,70.45 L219.98,87.38 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,73.46 L433.72,55.96 L433.72,80.99 L219.98,100.78 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M219.98,86.86 L433.72,66.50 L433.72,91.51 L219.98,114.19 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-108.24 L573.42,-74.90 L573.42,-53.30 L359.68,-83.24 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-95.49 L573.42,-66.36 L573.42,-44.76 L359.68,-70.46 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-82.73 L573.42,-57.80 L573.42,-36.20 L359.68,-57.70 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-69.95 L573.42,-49.26 L573.42,-27.66 L359.68,-44.94 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-57.18 L573.42,-40.71 L573.42,-19.11 L359.68,-32.18 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-44.43 L573.42,-32.17 L573.42,-10.57 L359.68,-19.40 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-31.66 L573.42,-23.62 L573.42,-2.02 L359.68,-6.63 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-18.88 L573.42,-15.08 L573.42,6.52 L359.68,6.12 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,-6.12 L573.42,-6.52 L573.42,15.08 L359.68,18.88 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,6.63 L573.42,2.02 L573.42,23.62 L359.68,31.66 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,19.40 L573.42,10.57 L573.42,32.17 L359.68,44.43 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,32.18 L573.42,19.11 L573.42,40.71 L359.68,57.18 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,44.94 L573.42,27.66 L573.42,49.26 L359.68,69.95 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,57.70 L573.42,36.20 L573.42,57.80 L359.68,82.73 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,70.46 L573.42,44.76 L573.42,66.36 L359.68,95.49 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M359.68,83.24 L573.42,53.30 L573.42,74.90 L359.68,108.24 Z" fill="#77bfeb" fill-opacity=".055" stroke="#77bfeb" stroke-width="1" stroke-opacity=".59"/>
+<path d="M482.88,-106.65 L682.09,-78.30 L682.09,78.30 L482.88,106.65 Z" fill="#efb36e" fill-opacity=".055" stroke="#efb36e" stroke-width="1" stroke-opacity=".86"/>
+<path d="M596.41,-78.30 L723.04,-69.53 L723.04,69.53 L596.41,78.30 Z" fill="#b9a2f5" fill-opacity=".055" stroke="#b9a2f5" stroke-width="1" stroke-opacity=".86"/>
+<path d="M652.91,-69.53 L792.84,-60.75 L792.84,60.75 L652.91,69.53 Z" fill="#b9a2f5" fill-opacity=".055" stroke="#b9a2f5" stroke-width="1" stroke-opacity=".86"/>
+<path d="M719.56,-60.75 L859.49,-51.98 L859.49,51.98 L719.56,60.75 Z" fill="#b9a2f5" fill-opacity=".055" stroke="#b9a2f5" stroke-width="1" stroke-opacity=".86"/>
+<path d="M786.21,-51.98 L926.14,-43.20 L926.14,43.20 L786.21,51.98 Z" fill="#b9a2f5" fill-opacity=".055" stroke="#b9a2f5" stroke-width="1" stroke-opacity=".86"/>
+</g>
+<rect x="56" y="-104" width="837" height="208" fill="none" stroke="#a6b6b2" stroke-opacity=".55" stroke-dasharray="5 5"/>
+</g>
+<path d="M15 971 h18" stroke="#77bfeb"/>
+<text x="39" y="975.13" font-size="9.5" fill="#a6b6b2" text-anchor="start">Glow footprint</text>
+<path d="M130 971 h18" stroke="#a6b6b2" stroke-dasharray="5 5"/>
+<text x="154" y="975.13" font-size="9.5" fill="#a6b6b2" text-anchor="start">Display window</text>
+<path d="M252 971 h18" stroke="#829493" stroke-dasharray="2 4"/>
+<text x="276" y="975.13" font-size="9.5" fill="#a6b6b2" text-anchor="start">Stage boundary</text>
+<text x="757" y="975.13" font-size="9.5" fill="#a6b6b2" text-anchor="end">1 dry tap · 16 inputs · 16 delay outputs · 4 all-pass taps</text>
+</g></svg>

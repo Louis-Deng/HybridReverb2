@@ -1,11 +1,10 @@
 #include "ParameterManager.h"
 
-ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state, DWmixer<double>& mixerLeft,
-                                   DWmixer<double>& mixerRight, LateReverbManager<double>& lateLeft,
-                                   LateReverbManager<double>& lateRight, ConvolutionManager<float>& convolutionToUse)
-    : mixers{&mixerLeft, &mixerRight}, lateReverbs{&lateLeft, &lateRight}, convolution(convolutionToUse),
-      mix(state.getRawParameterValue("00-allmix")), room(state.getRawParameterValue("de-menuitem")),
-      decay(state.getRawParameterValue("02-t60")), modulationAmount(state.getRawParameterValue("03-modamp")),
+ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state, MixerBank& mixBank, LateBank& lateBank,
+                                   RoomBank& roomBank)
+    : mixers(mixBank), lateReverbs(lateBank), convolutions(roomBank), mix(state.getRawParameterValue("00-allmix")),
+      room(state.getRawParameterValue("de-menuitem")), decay(state.getRawParameterValue("02-t60")),
+      modulationAmount(state.getRawParameterValue("03-modamp")),
       modulationRate(state.getRawParameterValue("04-modspd")), damping(state.getRawParameterValue("05-damping")),
       matrixRotationSpeed(state.getRawParameterValue(matrixRotationSpeedID)),
       stereoBleed(state.getRawParameterValue(stereoBleedID)), bleedDelay(state.getRawParameterValue(bleedDelayID)),
@@ -14,9 +13,8 @@ ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state, DW
 {
 }
 
-void ParameterManager::applyParametersToDSP(bool force)
+void ParameterManager::applyParametersToDSP(int channels, bool force)
 {
-    // Read host atomics at block boundaries and update only targets that changed.
     const Values current{mix->load(std::memory_order_relaxed),
                          static_cast<int>(room->load(std::memory_order_relaxed)),
                          static_cast<float>(getDecayTime()),
@@ -25,11 +23,13 @@ void ParameterManager::applyParametersToDSP(bool force)
                          damping->load(std::memory_order_relaxed),
                          matrixRotationSpeed->load(std::memory_order_relaxed)};
 
-    for (int channel = 0; channel < 2; ++channel)
+    for (int channel = 0; channel < channels; ++channel)
     {
+        if (lateReverbs[channel] == nullptr)
+            continue;
         auto& late = *lateReverbs[channel];
         if (force || current.mix != applied.mix)
-            mixers[channel]->injectProportion(current.mix, force);
+            mixers[channel].injectProportion(current.mix, force);
         if (force || current.decay != applied.decay)
         {
             late.t60ToLBCFLength(current.decay, force);
@@ -46,7 +46,9 @@ void ParameterManager::applyParametersToDSP(bool force)
     }
 
     if (force || current.room != applied.room)
-        convolution.changeIR(current.room);
+        for (auto& convolution : convolutions)
+            if (convolution != nullptr)
+                convolution->changeIR(current.room);
 
     applied = current;
 }

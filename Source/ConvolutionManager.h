@@ -15,6 +15,8 @@
 template <typename SignalType> class ConvolutionManager
 {
 public:
+    static constexpr size_t roomCount = 5;
+
     ConvolutionManager() : longestIRSeconds(calculateLongestIRSeconds()) {}
 
     void processBlock(juce::dsp::AudioBlock<SignalType>& block)
@@ -29,7 +31,6 @@ public:
         // Preload all rooms before playback so committing a room change needs no IR loading.
         if (messageQueue == nullptr)
             messageQueue = std::make_unique<juce::dsp::ConvolutionMessageQueue>();
-
         const auto& resources = getResources();
         for (size_t index = 0; index < resources.size(); ++index)
         {
@@ -50,7 +51,6 @@ public:
 
     void releaseResources() noexcept
     {
-        // Each convolution borrows the queue, so destroy the engines first.
         convolutions = {};
         messageQueue.reset();
     }
@@ -63,7 +63,6 @@ public:
 
     bool hasPendingRoomChange() const noexcept { return activeRoom != requestedRoom; }
 
-    // Called at the processor's silent fade midpoint. Reset both engines so stale tails cannot reappear.
     bool applyPendingRoomChange()
     {
         if (!hasPendingRoomChange())
@@ -77,7 +76,11 @@ public:
 
     double getLongestIRSeconds() const noexcept { return longestIRSeconds; }
 
-    double getActiveRT60Seconds() const noexcept { return getResources()[activeRoom].rt60Seconds; }
+    double getActiveRT60Seconds() const noexcept { return getRoomRT60Seconds(activeRoom); }
+
+    static const char* getRoomName(size_t index) noexcept { return getResources()[index].name; }
+
+    static double getRoomRT60Seconds(size_t index) noexcept { return getResources()[index].rt60Seconds; }
 
     static double getLongestRT60Seconds() noexcept
     {
@@ -88,10 +91,9 @@ public:
     }
 
 private:
-    static constexpr size_t roomCount = 5;
-
     struct Resource
     {
+        const char* name;
         const char* data;
         size_t size;
         double rt60Seconds;
@@ -99,13 +101,13 @@ private:
 
     static const std::array<Resource, roomCount>& getResources()
     {
-        // RT60 estimates extrapolated from the -5 to -25 dB stereo energy decay.
+        // RT60 measurements of the original binaural room impulse responses.
         static const std::array<Resource, roomCount> resources{
-            {{BinaryData::aula_wav, BinaryData::aula_wavSize, 0.530},
-             {BinaryData::lecture_wav, BinaryData::lecture_wavSize, 0.301},
-             {BinaryData::meeting_wav, BinaryData::meeting_wavSize, 0.094},
-             {BinaryData::office_wav, BinaryData::office_wavSize, 0.146},
-             {BinaryData::stair_wav, BinaryData::stair_wavSize, 0.199}}};
+            {{"Aula Carolina", BinaryData::aula_wav, BinaryData::aula_wavSize, 7.08},
+             {"Lecture", BinaryData::lecture_wav, BinaryData::lecture_wavSize, 1.29},
+             {"Meeting", BinaryData::meeting_wav, BinaryData::meeting_wavSize, 0.63},
+             {"Office", BinaryData::office_wav, BinaryData::office_wavSize, 0.65},
+             {"Stairway", BinaryData::stair_wav, BinaryData::stair_wavSize, 1.95}}};
         return resources;
     }
 

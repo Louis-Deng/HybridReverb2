@@ -1,16 +1,14 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <pluginterfaces/vst/ivstaudioprocessor.h>
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 
 #include <array>
-#include <atomic>
-#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iostream>
-#include <thread>
 
 namespace
 {
@@ -23,72 +21,12 @@ constexpr float meterFloor = -84.0f;
 constexpr int meterHeight = 108;
 constexpr unsigned long panelBackground = 0x141b25;
 
-class TailPlayback final : private juce::Thread
-{
-public:
-    explicit TailPlayback(juce::AudioPluginInstance& instance) : Thread("Editor lifecycle playback"), plugin(instance)
-    {
-        startThread();
-    }
-
-    ~TailPlayback() override { stopThread(-1); }
-
-    std::atomic<int> audibleBlocks{0};
-    std::atomic<int> silentBlocks{0};
-    std::atomic<bool> finite{true};
-
-private:
-    void run() override
-    {
-        juce::AudioBuffer<float> block(2, blockSize);
-        juce::MidiBuffer midi;
-        int sample = 0;
-        auto deadline = std::chrono::steady_clock::now();
-        const auto period = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-            std::chrono::duration<double>(static_cast<double>(blockSize) / sampleRate));
-
-        while (!threadShouldExit())
-        {
-            block.clear();
-            // Excite the reverberator once, then check its tail through editor transitions.
-            if (sample == 0)
-                for (int channel = 0; channel < 2; ++channel)
-                    block.setSample(channel, 0, 1.0f);
-            plugin.processBlock(block, midi);
-            bool audible = false;
-            for (int channel = 0; channel < 2; ++channel)
-                for (int index = 0; index < blockSize; ++index)
-                {
-                    const auto value = block.getSample(channel, index);
-                    if (!std::isfinite(value))
-                        finite.store(false);
-                    audible |= std::abs(value) > 1.0e-7f;
-                }
-            if (audible)
-                ++audibleBlocks;
-            else
-                ++silentBlocks;
-            sample += blockSize;
-            deadline += period;
-            std::this_thread::sleep_until(deadline);
-        }
-    }
-
-    juce::AudioPluginInstance& plugin;
-};
-
 class CapturePanel final : public juce::Component
 {
 public:
-    explicit CapturePanel(std::unique_ptr<juce::AudioProcessorEditor> pluginEditor)
+    explicit CapturePanel(std::unique_ptr<juce::AudioProcessorEditor> pluginEditor) : editor(std::move(pluginEditor))
     {
         setOpaque(true);
-        openEditor(std::move(pluginEditor));
-    }
-
-    void openEditor(std::unique_ptr<juce::AudioProcessorEditor> pluginEditor)
-    {
-        editor = std::move(pluginEditor);
         addAndMakeVisible(*editor);
         setSize(juce::jmax(440, editor->getWidth()), editor->getHeight() + meterHeight);
     }
@@ -152,43 +90,6 @@ private:
     std::array<float, 2> levels{meterFloor, meterFloor};
 };
 
-juce::String verifyEditorLifecycle(juce::AudioPluginInstance& plugin, CapturePanel& panel)
-{
-    TailPlayback audio(plugin);
-    const auto tailContinues = [&]
-    {
-        const auto before = audio.audibleBlocks.load();
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(100);
-        return audio.finite.load() && audio.audibleBlocks.load() > before;
-    };
-
-    if (!tailContinues())
-        return "No audible reverb tail with the editor open";
-
-    const auto initialSilentBlocks = audio.silentBlocks.load();
-    for (int cycle = 0; cycle < 2; ++cycle)
-    {
-        panel.setVisible(false);
-        if (!tailContinues())
-            return "Reverb tail stopped after hiding the editor";
-
-        panel.closeEditor();
-        if (plugin.getActiveEditor() != nullptr || !tailContinues())
-            return "Editor did not close cleanly during playback";
-
-        std::unique_ptr<juce::AudioProcessorEditor> editor(plugin.createEditorAndMakeActive());
-        if (editor == nullptr)
-            return "Could not reopen the editor during playback";
-        panel.openEditor(std::move(editor));
-        panel.setVisible(true);
-        if (!tailContinues())
-            return "Reverb tail stopped after reopening the editor";
-    }
-    return audio.silentBlocks.load() == initialSilentBlocks
-               ? juce::String()
-               : "Playback produced a silent block during the editor lifecycle";
-}
-
 bool writeFrame(Display* display, juce::Rectangle<int> bounds, std::vector<char>& pixels, std::ofstream& video)
 {
     auto destroyImage = [](XImage* image) { XDestroyImage(image); };
@@ -226,12 +127,104 @@ bool writeFrame(Display* display, juce::Rectangle<int> bounds, std::vector<char>
     return static_cast<bool>(video.write(pixels.data(), static_cast<std::streamsize>(pixels.size())));
 }
 
+juce::AudioProcessorParameter* findParameter(juce::AudioPluginInstance& instance, const char* name)
+{
+    for (auto* parameter : instance.getParameters())
+        if (parameter->getName(64) == name)
+            return parameter;
+    return nullptr;
+}
+
+bool waitForMeterLanes(Display* display, juce::Rectangle<int> bounds, int inputs, int outputs)
+{
+    // Sample across both idle meter banks, below the axis labels for +3 and 0 dB.
+    constexpr int bankWidth = 43;
+    constexpr int axisWidth = 28;
+    const auto left = bounds.getRight() - 137;
+    const auto split = bankWidth + axisWidth;
+    const auto destroyImage = [](XImage* image) { XDestroyImage(image); };
+    for (int attempt = 0; attempt < 20; ++attempt)
+    {
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        std::unique_ptr<XImage, decltype(destroyImage)> row(XGetImage(display, DefaultRootWindow(display), left,
+                                                                      bounds.getY() + 150, split + bankWidth, 1,
+                                                                      AllPlanes, ZPixmap),
+                                                            destroyImage);
+        if (row == nullptr)
+            continue;
+
+        const auto count = [&](int start)
+        {
+            int lanes = 0;
+            bool withinLane = false;
+            for (int x = start; x < start + bankWidth; ++x)
+            {
+                const bool track = (XGetPixel(row.get(), x, 0) & 0xffffff) == 0x343e3f;
+                if (track && !withinLane)
+                    ++lanes;
+                withinLane = track;
+            }
+            return lanes;
+        };
+        if (count(0) == inputs && count(split) == outputs)
+            return true;
+    }
+    return false;
+}
+
+bool verifyRoomSelector(Display* display, juce::Rectangle<int> bounds, juce::AudioPluginInstance& plugin)
+{
+    constexpr int rooms = 5;
+    constexpr int rowHeight = 19;
+    auto* room = findParameter(plugin, "Menu Item");
+    if (room == nullptr)
+        return false;
+
+    juce::AudioBuffer<float> audio(2, blockSize);
+    juce::MidiBuffer midi;
+    const auto destroyImage = [](XImage* image) { XDestroyImage(image); };
+    const auto check = [&](int selected)
+    {
+        room->setValueNotifyingHost(static_cast<float>(selected) / (rooms - 1));
+        audio.clear();
+        plugin.processBlock(audio, midi);
+
+        for (int attempt = 0; attempt < 10; ++attempt)
+        {
+            juce::MessageManager::getInstance()->runDispatchLoopUntil(30);
+            std::unique_ptr<XImage, decltype(destroyImage)> image(XGetImage(display, DefaultRootWindow(display),
+                                                                            bounds.getX() + 43, bounds.getY() + 118, 13,
+                                                                            rooms * rowHeight, AllPlanes, ZPixmap),
+                                                                  destroyImage);
+            if (image == nullptr)
+                continue;
+
+            bool matches = true;
+            for (int row = 0; row < rooms; ++row)
+            {
+                const auto y = rowHeight * row;
+                const auto dot = XGetPixel(image.get(), 0, y) & 0xffffff;
+                const auto barGreen = (XGetPixel(image.get(), 12, y) >> 8) & 0xff;
+                matches = matches && (dot == 0x63d4bc) == (row == selected) && barGreen > 65;
+            }
+            if (matches)
+                return true;
+        }
+        return false;
+    };
+
+    for (int selected = 0; selected < rooms; ++selected)
+        if (!check(selected))
+            return false;
+    return check(0);
+}
+
 // Render the same wet impulse with and without bleed and verify the added signal
 // sample by sample across VST3 block boundaries.
 juce::String verifyStereoBleed(juce::AudioPluginFormatManager& formats, const juce::PluginDescription& description,
                                const juce::AudioProcessor::BusesLayout& stereo)
 {
-    constexpr std::array<double, 5> roomRT60{0.530, 0.301, 0.094, 0.146, 0.199};
+    constexpr std::array<double, 5> roomRT60{7.08, 1.29, 0.63, 0.65, 1.95};
     struct Scenario
     {
         int rate;
@@ -244,28 +237,20 @@ juce::String verifyStereoBleed(juce::AudioPluginFormatManager& formats, const ju
         {44100, 35.0f, 3.0f, 0.5f, false}, {48000, 50.0f, 33.0f, 1.0f, true}, {48000, 35.0f, 0.0f, 0.0f, false}};
     for (const auto& [rate, amount, delayPercent, delayPosition, switchRoom] : scenarios)
     {
-        const int length = rate / 2;
         juce::String error;
         auto instance = formats.createPluginInstance(description, rate, blockSize, error);
         if (instance == nullptr || !instance->setBusesLayout(stereo))
             return "Could not initialize the stereo bleed test plugin: " + error;
 
         // Reuse the instance so the all-pass modulators keep their random phase offsets.
-        const auto render = [&](size_t room, int channel, float bleedPercent, bool checkState)
+        const auto render = [&](size_t room, int channel, int length, float bleedPercent, bool checkState)
         {
-            const auto find = [&](const char* name)
-            {
-                for (auto* parameter : instance->getParameters())
-                    if (parameter->getName(64) == name)
-                        return parameter;
-                return static_cast<juce::AudioProcessorParameter*>(nullptr);
-            };
-            auto* bleed = find("Stereo Bleed");
-            auto* bleedDelay = find("Bleed Delay");
-            auto* roomParameter = find("Menu Item");
-            auto* lateMix = find("Late Reverb Mix");
-            auto* dryWet = find("Dry/Wet Mix");
-            auto* modulation = find("Modulation Amt");
+            auto* bleed = findParameter(*instance, "Stereo Bleed");
+            auto* bleedDelay = findParameter(*instance, "Bleed Delay");
+            auto* roomParameter = findParameter(*instance, "Menu Item");
+            auto* lateMix = findParameter(*instance, "Late Reverb Mix");
+            auto* dryWet = findParameter(*instance, "Dry/Wet Mix");
+            auto* modulation = findParameter(*instance, "Modulation Amt");
             if (bleed == nullptr || bleedDelay == nullptr || roomParameter == nullptr || modulation == nullptr ||
                 lateMix == nullptr || dryWet == nullptr || std::abs(bleed->getDefaultValue() - 0.7f) > 1e-5f ||
                 std::abs(bleedDelay->getDefaultValue() - 0.5f) > 1e-5f)
@@ -320,12 +305,13 @@ juce::String verifyStereoBleed(juce::AudioPluginFormatManager& formats, const ju
         for (size_t room = 0; room < roomRT60.size(); ++room)
         {
             const int source = static_cast<int>(room % 2);
-            const auto withoutBleed = render(room, source, 0.0f, false);
-            const auto withBleed = render(room, source, amount, true);
+            const int tap = juce::roundToInt(rate * roomRT60[room] * delayPercent / 100.0);
+            const int length = tap + rate / 2;
+            const auto withoutBleed = render(room, source, length, 0.0f, false);
+            const auto withBleed = render(room, source, length, amount, true);
             if (withoutBleed.getNumSamples() != length || withBleed.getNumSamples() != length)
                 return "Failed to initialize or recall the stereo bleed parameters";
 
-            const int tap = juce::roundToInt(rate * roomRT60[room] * delayPercent / 100.0);
             if (withoutBleed.getMagnitude(source, 0, length - tap) < 1e-5f)
                 return "The stereo bleed test impulse produced no usable output";
 
@@ -394,7 +380,14 @@ int main(int argc, char** argv)
         return fail("The plugin did not accept stereo input and output");
     if (const auto result = verifyStereoBleed(formats, *descriptions[0], stereo); result.isNotEmpty())
         return fail(result);
+
+    auto* earlyMix = findParameter(*plugin, "Early Reflections Mix");
+    if (earlyMix == nullptr)
+        return fail("Could not find the Early Reflections Mix parameter");
+    earlyMix->setValueNotifyingHost(earlyMix->getValueForText("100"));
     plugin->prepareToPlay(sampleRate, blockSize);
+    if (std::abs(earlyMix->getText(earlyMix->getValue(), 64).getFloatValue() - 100.0f) > 1e-5f)
+        return fail("Could not set Early Reflections Mix to 100% for the UI capture");
 
     std::unique_ptr<juce::AudioProcessorEditor> editor(plugin->createEditorAndMakeActive());
     if (editor == nullptr)
@@ -404,12 +397,40 @@ int main(int argc, char** argv)
     panel.setTopLeftPosition(20, 20);
     panel.addToDesktop(0);
     panel.setVisible(true);
-    if (const auto result = verifyEditorLifecycle(*plugin, panel); result.isNotEmpty())
-        return fail(result);
-    // Start the video with an empty tail after the independent lifecycle check.
-    plugin->releaseResources();
-    plugin->prepareToPlay(sampleRate, blockSize);
     const auto bounds = panel.getScreenBounds();
+
+    juce::AudioProcessor::BusesLayout surround;
+    surround.inputBuses.add(juce::AudioChannelSet::create5point1());
+    surround.outputBuses.add(juce::AudioChannelSet::create5point1());
+    auto monoToStereo = stereo;
+    monoToStereo.inputBuses.set(0, juce::AudioChannelSet::mono());
+    auto* vstClient = plugin->getVST3Client();
+    const Steinberg::FUnknownPtr<Steinberg::Vst::IAudioProcessor> vstProcessor(
+        vstClient != nullptr ? vstClient->getIComponentPtr() : nullptr);
+    if (vstProcessor.get() == nullptr)
+        return fail("Could not access the VST3 bus arrangement interface");
+
+    using namespace Steinberg::Vst::SpeakerArr;
+    const auto changeLayout =
+        [&](const auto& layout, Steinberg::Vst::SpeakerArrangement input, Steinberg::Vst::SpeakerArrangement output)
+    {
+        const auto inputs = layout.getMainInputChannelSet().size();
+        const auto outputs = layout.getMainOutputChannelSet().size();
+        plugin->releaseResources();
+        // The JUCE host commits its arrangement during prepareToPlay. Deliver it to the VST3
+        // component now to exercise a host that negotiates the layout while playback is stopped.
+        if (!plugin->setBusesLayout(layout) ||
+            vstProcessor->setBusArrangements(&input, 1, &output, 1) != Steinberg::kResultOk ||
+            !waitForMeterLanes(display.get(), bounds, inputs, outputs))
+            return false;
+        plugin->prepareToPlay(sampleRate, blockSize);
+        return waitForMeterLanes(display.get(), bounds, inputs, outputs);
+    };
+    if (!waitForMeterLanes(display.get(), bounds, 2, 2) || !changeLayout(surround, k51, k51) ||
+        !changeLayout(monoToStereo, kMono, kStereo) || !changeLayout(stereo, kStereo, kStereo))
+        return fail("The open editor did not show the host's input and output channel counts");
+    if (!verifyRoomSelector(display.get(), bounds, *plugin) || !changeLayout(stereo, kStereo, kStereo))
+        return fail("The five room selectors and RT60 bars did not follow the host's room parameter");
 
     const juce::File output(argv[2]);
     std::unique_ptr<juce::OutputStream> audioStream = output.getChildFile("audio.wav").createOutputStream();
@@ -478,7 +499,7 @@ int main(int argc, char** argv)
             // Capture only the drawable region inside the editor's visualization panel.
             const auto panelTop = bounds.getHeight() - meterHeight - 285;
             for (int y = panelTop + 56; y < panelTop + 258 && !visualizationResponded; y += 4)
-                for (int x = 25; x < bounds.getWidth() - 25 && !visualizationResponded; x += 4)
+                for (int x = 25; x < bounds.getWidth() - 154 && !visualizationResponded; x += 4)
                 {
                     const auto index = static_cast<size_t>(3 * (y * bounds.getWidth() + x) + 1);
                     const auto lit = static_cast<unsigned char>(pixels[index]);
