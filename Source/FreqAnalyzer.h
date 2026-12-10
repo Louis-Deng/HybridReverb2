@@ -6,7 +6,7 @@
     Author:  Louis Deng
 
     fft-based processing, includes dry and wet proportions, 2 channels
-     
+
     audio signals being injected to the buffer in this instance
     the freq-domain points is passed to pluginEditor to be displayed
   ==============================================================================
@@ -16,8 +16,7 @@
 #include <JuceHeader.h>
 #include <atomic>
 #include "Utility/SpectrumUtil.h"
-// all FFT-related objects in this header has fixed order: fftsize = 2048 (2e11)
-// fft :: 2^N sized fft -- 2^11 = 2048, ~23.4fps
+// A real-input FFT collects 2^11 samples per frame and exposes only the non-negative frequencies.
 const uint32_t FFTORDER = 11;
 
 /// Sub-component of the freq-analyzer Component, fft-operation, data processing and lastly numerical normalization
@@ -32,23 +31,21 @@ public:
         // make two buffers the size of fft buffersize
         iBuffer.resize(fftBufferSize);
         oBuffer.resize(fftBufferSize);
-        // nyquist size is half of total fftsize
-        iterNyquist = fftBufferSize>>1;
+        // The real-input FFT takes N samples and needs 2N floats of workspace.
+        iterNyquist = fftBufferSize >> 1;
         //DBG("fft buffer size is " + juce::String(fftBufferSize));
     }
-    
-    ~fftUnit()
-    {
-    }
-    
+
+    ~fftUnit() {}
+
     /// inject a single sample to this fft unit, returns if this unit is ready to show its complete spectrum
-    bool injectSample (float input)
+    bool injectSample(float input)
     {
         iBuffer[iterBuffer] = input;
         iterBuffer++;
         bool ready = false;
-        
-        if ( !(iterBuffer<iterNyquist) )
+
+        if (!(iterBuffer < iterNyquist))
         {
             // reset buffer iterator
             iterBuffer = 0;
@@ -60,18 +57,19 @@ public:
         }
         return ready;
     }
-    
-    std::vector<float> getBuffer() const { return oBuffer; }
-    
+
+    // Borrow the spectrum until the next completed transform. Read it on the producer thread.
+    const std::vector<float>& getBuffer() const noexcept { return oBuffer; }
+
 private:
     /// I/O Buffer
     std::vector<float> iBuffer;
     std::vector<float> oBuffer;
-    
+
     /// iteration related parameter
     uint32_t iterNyquist;
     uint32_t iterBuffer = 0;
-    
+
     uint32_t fftBufferSize;
     std::unique_ptr<juce::dsp::FFT> fftOp;
 };
@@ -83,13 +81,13 @@ public:
     FreqAnalChannel(uint32_t chan)
     {
         // init
-        dryUnit.reset( new fftUnit );
-        wetUnit.reset( new fftUnit );
-        
+        dryUnit.reset(new fftUnit);
+        wetUnit.reset(new fftUnit);
+
         constexpr size_t fftBins = (size_t{1} << (FFTORDER - 1)) + 1;
         dryMags.resize(fftBins);
         wetMags.resize(fftBins);
-        
+
         // set bounds for graphics
         /*
         int x0 = 15;
@@ -105,22 +103,20 @@ public:
         startTimerHz(30);
     }
 
-    ~FreqAnalChannel() override
+    ~FreqAnalChannel() override { stopTimer(); }
+
+    void injectSampleTo(float inputSample, uint32_t drywet)
     {
-        stopTimer();
-    }
-    
-    void injectSampleTo (float inputSample, uint32_t drywet)
-    {
-        switch(drywet){
-            case 0:
-                dryReady = dryUnit->injectSample( inputSample );
-                break;
-            case 1:
-                wetReady = wetUnit->injectSample( inputSample );
-                break;
+        switch (drywet)
+        {
+        case 0:
+            dryReady = dryUnit->injectSample(inputSample);
+            break;
+        case 1:
+            wetReady = wetUnit->injectSample(inputSample);
+            break;
         }
-        
+
         if (dryReady && wetReady)
         {
             graphGen();
@@ -129,15 +125,15 @@ public:
             wetReady = false;
         }
     }
-    
+
     /// inherited from juce::component
     void paint(juce::Graphics& g) override
     {
-        juce::Rectangle<int> rectArea (xPos, 295, 315, 270);
+        juce::Rectangle<int> rectArea(xPos, 295, 315, 270);
         g.setColour(juce::Colours::white);
         g.drawRect(rectArea);
     }
-    
+
 private:
     void timerCallback() override
     {
@@ -148,65 +144,55 @@ private:
     // dry and wet fft units
     std::unique_ptr<fftUnit> dryUnit;
     std::unique_ptr<fftUnit> wetUnit;
-    
+
     // ready to show content
     bool dryReady = false;
     bool wetReady = false;
-    std::atomic<bool> repaintPending { false };
-    
+    std::atomic<bool> repaintPending{false};
+
     // magnitude in dB graph
     std::vector<float> dryMags;
     std::vector<float> wetMags;
-    
+
     /// Component bounds (0,0) (0,x) (0,y) (x,y)
     //std::vector<std::vector<int>> bounds = std::vector<std::vector<int>>(4,std::vector<int>(2));
     int xPos;
-    
-    void graphGen()
-    {
-        
-    }
-    
+
+    void graphGen() {}
 };
 
 //#include <juce_FFT.h>
 /// Component Freq Analyzer, data organizing
 class FreqAnalyzer : public juce::Component
 {
-    
+
 public:
-    FreqAnalyzer()
-    {
-        init();
-    }
-    ~FreqAnalyzer()
-    {
-    }
-    
+    FreqAnalyzer() { init(); }
+    ~FreqAnalyzer() {}
+
     /// input a single sample to specified channel and dry/wet configuration
     void injectSampleToTo(float inputSample, uint32_t leftright, uint32_t drywet)
     {
-        switch(leftright){
-            case 0:
-                LFAC.injectSampleTo(inputSample,drywet);
-                break;
-            case 1:
-                RFAC.injectSampleTo(inputSample,drywet);
-                break;
+        switch (leftright)
+        {
+        case 0:
+            LFAC.injectSampleTo(inputSample, drywet);
+            break;
+        case 1:
+            RFAC.injectSampleTo(inputSample, drywet);
+            break;
         }
     }
-        
-    
-    
+
 private:
     /// leftright, drywet buffers
     FreqAnalChannel LFAC = FreqAnalChannel(0);
     FreqAnalChannel RFAC = FreqAnalChannel(1);
-    
+
     void init()
     {
-        addChildComponent(LFAC,0);
-        addChildComponent(RFAC,0);
+        addChildComponent(LFAC, 0);
+        addChildComponent(RFAC, 0);
         //repaint();
     }
     /// common function call to all four buffer dupes
@@ -219,6 +205,4 @@ private:
         f(RW,arg1);
     }
     */
-    
 };
-

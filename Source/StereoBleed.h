@@ -19,8 +19,11 @@ public:
         reset(delayInSamples(roomRT60, delayPercent));
     }
 
+    void releaseResources() noexcept { history = juce::AudioBuffer<float>(); }
+
     int delayInSamples(double rt60, float percent) const noexcept
     {
+        // Express the crossfeed delay as a fraction of the selected room's measured decay time.
         return juce::roundToInt(sampleRate * rt60 * percent / 100.0);
     }
 
@@ -43,6 +46,7 @@ public:
 
         for (size_t i = 0; i < wet.getNumSamples(); ++i)
         {
+            // Crossfade between fixed taps so delay automation does not sweep pitch through the history buffer.
             if (!tapBlend.isSmoothing() && delay != nextTap)
             {
                 previousTap = nextTap;

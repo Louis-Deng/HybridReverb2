@@ -10,7 +10,7 @@
 //==============================================================================
 /**
 */
-class HybridrevjoAudioProcessor  : public juce::AudioProcessor
+class HybridrevjoAudioProcessor : public juce::AudioProcessor
 {
 public:
     //==============================================================================
@@ -18,12 +18,12 @@ public:
     ~HybridrevjoAudioProcessor() override;
 
     //==============================================================================
-    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
 
-    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
 
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
@@ -41,16 +41,16 @@ public:
     //==============================================================================
     int getNumPrograms() override;
     int getCurrentProgram() override;
-    void setCurrentProgram (int index) override;
-    const juce::String getProgramName (int index) override;
-    void changeProgramName (int index, const juce::String& newName) override;
+    void setCurrentProgram(int index) override;
+    const juce::String getProgramName(int index) override;
+    void changeProgramName(int index, const juce::String& newName) override;
 
     //==============================================================================
-    void getStateInformation (juce::MemoryBlock& destData) override;
-    void setStateInformation (const void* data, int sizeInBytes) override;
-    
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
     //==============================================================================
-    
+
 private:
     void updateRoomTransition(float bleedDelayPercent);
 
@@ -60,15 +60,14 @@ private:
     ReverbMeterState reverbMeters;
     DWmixer<double> earlyReflectionsMix[2];
     DWmixer<double> lateReverbMix[2];
-    juce::AudioBuffer<float> lateBypassSamples;
+    juce::AudioBuffer<float> lateSamples;
     juce::AudioBuffer<float> drySamples;
     StereoBleed stereoBleed;
-    juce::SmoothedValue<float> roomWetGain { 1.0f };
+    juce::SmoothedValue<float> roomWetGain{1.0f};
     int roomFadeHalfSamples = 1;
     int roomFadeRemaining = 0;
     juce::AudioProcessorValueTreeState parameters;
     std::unique_ptr<ParameterManager> parameterManager;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HybridrevjoAudioProcessor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(HybridrevjoAudioProcessor)
 };
-

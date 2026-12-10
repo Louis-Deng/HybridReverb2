@@ -12,14 +12,10 @@
 
 #include <array>
 
-template <typename SignalType>
-class ConvolutionManager
+template <typename SignalType> class ConvolutionManager
 {
 public:
-    ConvolutionManager()
-        : longestIRSeconds(calculateLongestIRSeconds())
-    {
-    }
+    ConvolutionManager() : longestIRSeconds(calculateLongestIRSeconds()) {}
 
     void processBlock(juce::dsp::AudioBlock<SignalType>& block)
     {
@@ -28,17 +24,20 @@ public:
 
     void prepare(double sampleRate, int maximumBlockSize, int outputChannels)
     {
-        const juce::dsp::ProcessSpec spec { sampleRate, static_cast<juce::uint32>(maximumBlockSize),
-                                            static_cast<juce::uint32>(juce::jmax(1, outputChannels)) };
+        const juce::dsp::ProcessSpec spec{sampleRate, static_cast<juce::uint32>(maximumBlockSize),
+                                          static_cast<juce::uint32>(juce::jmax(1, outputChannels))};
         // Preload all rooms before playback so committing a room change needs no IR loading.
+        if (messageQueue == nullptr)
+            messageQueue = std::make_unique<juce::dsp::ConvolutionMessageQueue>();
+
         const auto& resources = getResources();
         for (size_t index = 0; index < resources.size(); ++index)
         {
             auto& convolution = convolutions[index];
             if (convolution == nullptr)
             {
-                convolution = std::make_unique<juce::dsp::Convolution>(
-                    juce::dsp::Convolution::NonUniform { 256 }, messageQueue);
+                convolution =
+                    std::make_unique<juce::dsp::Convolution>(juce::dsp::Convolution::NonUniform{256}, *messageQueue);
                 const auto& resource = resources[index];
                 convolution->loadImpulseResponse(resource.data, resource.size, juce::dsp::Convolution::Stereo::yes,
                                                  juce::dsp::Convolution::Trim::no, 0,
@@ -49,6 +48,13 @@ public:
         activeRoom = requestedRoom;
     }
 
+    void releaseResources() noexcept
+    {
+        // Each convolution borrows the queue, so destroy the engines first.
+        convolutions = {};
+        messageQueue.reset();
+    }
+
     void changeIR(int roomIndex)
     {
         if (roomIndex >= 1 && roomIndex <= static_cast<int>(roomCount))
@@ -57,6 +63,7 @@ public:
 
     bool hasPendingRoomChange() const noexcept { return activeRoom != requestedRoom; }
 
+    // Called at the processor's silent fade midpoint. Reset both engines so stale tails cannot reappear.
     bool applyPendingRoomChange()
     {
         if (!hasPendingRoomChange())
@@ -93,13 +100,12 @@ private:
     static const std::array<Resource, roomCount>& getResources()
     {
         // RT60 estimates extrapolated from the -5 to -25 dB stereo energy decay.
-        static const std::array<Resource, roomCount> resources {{
-            { BinaryData::aula_wav, BinaryData::aula_wavSize, 0.530 },
-            { BinaryData::lecture_wav, BinaryData::lecture_wavSize, 0.301 },
-            { BinaryData::meeting_wav, BinaryData::meeting_wavSize, 0.094 },
-            { BinaryData::office_wav, BinaryData::office_wavSize, 0.146 },
-            { BinaryData::stair_wav, BinaryData::stair_wavSize, 0.199 }
-        }};
+        static const std::array<Resource, roomCount> resources{
+            {{BinaryData::aula_wav, BinaryData::aula_wavSize, 0.530},
+             {BinaryData::lecture_wav, BinaryData::lecture_wavSize, 0.301},
+             {BinaryData::meeting_wav, BinaryData::meeting_wavSize, 0.094},
+             {BinaryData::office_wav, BinaryData::office_wavSize, 0.146},
+             {BinaryData::stair_wav, BinaryData::stair_wavSize, 0.199}}};
         return resources;
     }
 
@@ -121,7 +127,7 @@ private:
         return seconds;
     }
 
-    juce::dsp::ConvolutionMessageQueue messageQueue;
+    std::unique_ptr<juce::dsp::ConvolutionMessageQueue> messageQueue;
     std::array<std::unique_ptr<juce::dsp::Convolution>, roomCount> convolutions;
     size_t activeRoom = 0;
     size_t requestedRoom = 0;

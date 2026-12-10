@@ -1,6 +1,6 @@
 # HybridReverb2
 
-**Version 2.4.03**
+**Version 2.4.04**
 
 HybridReverb2 is a JUCE reverb plug-in that combines five room impulse responses with an algorithmic reverb tail. It appears as **Rebirberator 2** in the host.
 
@@ -54,7 +54,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the required version bump choice befo
 
 Set the release version in `hybridrev_jo.jucer` and update the version at the top of this README. CMake reads the project version, and the plug-in editor displays it. [Project file](hybridrev_jo.jucer)
 
-Every branch push builds release ZIPs and uploads the successful packages as GitHub Actions artifacts. Push a matching tag such as `release-2.4.03` to publish a GitHub Release. The workflow checks that the tag, project version, and README agree, then publishes the packages that passed their checks. If all packages fail, it skips publishing.
+Every branch push builds release ZIPs and uploads the successful packages as GitHub Actions artifacts. Push a matching tag such as `release-2.4.04` to publish a GitHub Release. The workflow checks that the tag, project version, and README agree, then publishes the packages that passed their checks. If all packages fail, it skips publishing.
 
 | Format | Target |
 | --- | --- |

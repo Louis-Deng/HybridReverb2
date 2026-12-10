@@ -19,9 +19,10 @@ public:
     struct Channel
     {
         void add(int tap, double sample) noexcept { energy[tap] += sample * sample; }
-        std::array<double, tapCount> energy {};
+        std::array<double, tapCount> energy{};
     };
 
+    // The editor only requests metering. The audio callback owns the RMS accumulators.
     void setVisible(bool visible) noexcept
     {
         if (visible)
@@ -66,6 +67,7 @@ public:
     int samplesRemaining() const noexcept { return remaining; }
     Channel& accumulator(int channel) noexcept { return pending[channel]; }
 
+    // Publish mean square over one full window. The editor applies 10 log10 to display power in dBFS.
     void finishChunk(int count, int channels) noexcept
     {
         remaining -= count;
@@ -75,7 +77,7 @@ public:
         for (int channel = 0; channel < channels; ++channel)
             for (int tap = 0; tap < tapCount; ++tap)
                 published[channel][tap].store(static_cast<float>(pending[channel].energy[tap] / window),
-                                               std::memory_order_relaxed);
+                                              std::memory_order_relaxed);
         pending = {};
         remaining = window;
         revision.fetch_add(1, std::memory_order_release);
@@ -96,11 +98,11 @@ public:
 
 private:
     static_assert(std::atomic<float>::is_always_lock_free);
-    std::atomic<int> viewers { 0 }, activeChannels { 2 };
-    std::atomic<unsigned> revision { 0 };
-    std::atomic<bool> earlyMuted { true }, lateMuted { true };
-    std::array<Channel, maxChannels> pending {};
-    std::array<std::array<std::atomic<float>, tapCount>, maxChannels> published {};
+    std::atomic<int> viewers{0}, activeChannels{2};
+    std::atomic<unsigned> revision{0};
+    std::atomic<bool> earlyMuted{true}, lateMuted{true};
+    std::array<Channel, maxChannels> pending{};
+    std::array<std::array<std::atomic<float>, tapCount>, maxChannels> published{};
     int window = 1, remaining = 1;
     bool wasEnabled = false;
 };

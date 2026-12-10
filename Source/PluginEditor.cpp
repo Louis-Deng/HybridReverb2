@@ -18,7 +18,7 @@ struct Cards
 
     juce::Rectangle<int> early, late, output;
 };
-}
+} // namespace
 
 HybridrevjoAudioProcessorEditor::NightLookAndFeel::NightLookAndFeel()
 {
@@ -42,9 +42,9 @@ HybridrevjoAudioProcessorEditor::NightLookAndFeel::NightLookAndFeel()
     setColour(juce::TextButton::textColourOnId, palette::text);
 }
 
-void HybridrevjoAudioProcessorEditor::NightLookAndFeel::drawRotarySlider(
-    juce::Graphics& g, int x, int y, int width, int height, float position,
-    float startAngle, float endAngle, juce::Slider& slider)
+void HybridrevjoAudioProcessorEditor::NightLookAndFeel::drawRotarySlider(juce::Graphics& g, int x, int y, int width,
+                                                                         int height, float position, float startAngle,
+                                                                         float endAngle, juce::Slider& slider)
 {
     const auto diameter = juce::jmax(0.0f, juce::jmin(60.0f, static_cast<float>(juce::jmin(width, height) - 8)));
     const auto center = juce::Point<float>(x + width * 0.5f, y + height * 0.5f);
@@ -74,32 +74,27 @@ void HybridrevjoAudioProcessorEditor::NightLookAndFeel::drawRotarySlider(
     g.drawLine(juce::Line<float>(center.getPointOnCircumference(radius * 0.24f, angle), pointer), 2.0f);
 }
 
-HybridrevjoAudioProcessorEditor::HybridrevjoAudioProcessorEditor(
-    HybridrevjoAudioProcessor& processor, juce::AudioProcessorValueTreeState& state)
-    : AudioProcessorEditor(&processor), meterPanel(processor.getReverbMeters())
+HybridrevjoAudioProcessorEditor::HybridrevjoAudioProcessorEditor(HybridrevjoAudioProcessor& processor,
+                                                                 juce::AudioProcessorValueTreeState& parameterState)
+    : AudioProcessorEditor(&processor), ComponentMovementWatcher(this), state(parameterState),
+      meterPanel(processor.getReverbMeters())
 {
     setLookAndFeel(&theme);
     setOpaque(true);
     setResizable(false, false);
 
     room.setTitle("Room impulse response");
-    room.addItemList({ "Aula Carolina", "Lecture", "Meeting", "Office", "Stairway" }, 1);
+    room.addItemList({"Aula Carolina", "Lecture", "Meeting", "Office", "Stairway"}, 1);
     roomLabel.setText("Room", juce::dontSendNotification);
     roomLabel.setColour(juce::Label::textColourId, palette::early);
     roomLabel.setJustificationType(juce::Justification::centred);
     addAndMakeVisible(roomLabel);
     addAndMakeVisible(room);
-    roomAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(
-        state, "de-menuitem", room);
-
-    setupKnob(state, earlyMix.slider, earlyMix.caption, "IR Mix", ParameterManager::earlyReflectionsMixID,
-              palette::early, earlyMix.attachment);
-    setupKnob(state, lateMix.slider, lateMix.caption, "Late Mix", ParameterManager::lateReverbMixID,
-              palette::allPass, lateMix.attachment);
+    sliderBindings.reserve(10);
+    setupKnob(earlyMix.slider, earlyMix.caption, "IR Mix", ParameterManager::earlyReflectionsMixID, palette::early);
+    setupKnob(lateMix.slider, lateMix.caption, "Late Mix", ParameterManager::lateReverbMixID, palette::allPass);
     const auto addKnob = [&](Knob& knob, const char* title, const char* id, juce::Colour colour)
-    {
-        setupKnob(state, knob.slider, knob.caption, title, id, colour, knob.attachment);
-    };
+    { setupKnob(knob.slider, knob.caption, title, id, colour); };
     addKnob(decay, "Decay Time", "02-t60", palette::comb);
     addKnob(modulationAmount, "Mod Amount", "03-modamp", palette::comb);
     addKnob(modulationRate, "Mod Rate", "04-modspd", palette::comb);
@@ -115,13 +110,37 @@ HybridrevjoAudioProcessorEditor::HybridrevjoAudioProcessorEditor(
 
 HybridrevjoAudioProcessorEditor::~HybridrevjoAudioProcessorEditor()
 {
+    releaseEditorResources();
     setLookAndFeel(nullptr);
 }
 
-void HybridrevjoAudioProcessorEditor::setupKnob(juce::AudioProcessorValueTreeState& state,
-                                                juce::Slider& slider, juce::Label& caption,
-                                                const char* title, const char* id, juce::Colour colour,
-                                                std::unique_ptr<SliderAttachment>& attachment)
+// Attachments fetch the latest host values when the view becomes visible again.
+void HybridrevjoAudioProcessorEditor::componentVisibilityChanged()
+{
+    if (!isShowing())
+    {
+        releaseEditorResources();
+        return;
+    }
+
+    roomAttachment =
+        std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(state, "de-menuitem", room);
+    for (auto& binding : sliderBindings)
+        binding.attachment = std::make_unique<SliderAttachment>(state, binding.id, binding.slider);
+    meterPanel.setActive(true);
+}
+
+void HybridrevjoAudioProcessorEditor::releaseEditorResources()
+{
+    meterPanel.setActive(false);
+    room.hidePopup();
+    roomAttachment.reset();
+    for (auto& binding : sliderBindings)
+        binding.attachment.reset();
+}
+
+void HybridrevjoAudioProcessorEditor::setupKnob(juce::Slider& slider, juce::Label& caption, const char* title,
+                                                const char* id, juce::Colour colour)
 {
     slider.setTitle(state.getParameter(id)->getName(64));
     slider.setSliderStyle(juce::Slider::RotaryVerticalDrag);
@@ -132,7 +151,7 @@ void HybridrevjoAudioProcessorEditor::setupKnob(juce::AudioProcessorValueTreeSta
     caption.setJustificationType(juce::Justification::centred);
     addAndMakeVisible(slider);
     addAndMakeVisible(caption);
-    attachment = std::make_unique<SliderAttachment>(state, id, slider);
+    sliderBindings.push_back({id, slider, nullptr});
 }
 
 void HybridrevjoAudioProcessorEditor::paint(juce::Graphics& g)
@@ -156,8 +175,7 @@ void HybridrevjoAudioProcessorEditor::paint(juce::Graphics& g)
     drawCard(cards.output, "Output");
 }
 
-void HybridrevjoAudioProcessorEditor::placeKnob(juce::Slider& slider, juce::Label& caption,
-                                                juce::Rectangle<int> bounds)
+void HybridrevjoAudioProcessorEditor::placeKnob(juce::Slider& slider, juce::Label& caption, juce::Rectangle<int> bounds)
 {
     caption.setBounds(bounds.removeFromTop(21));
     slider.setBounds(bounds.reduced(2, 0));

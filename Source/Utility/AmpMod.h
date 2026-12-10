@@ -14,7 +14,6 @@
 #include <random>
 #include "ParameterSmoothing.h"
 
-
 class AmplitudeModulationCurve
 {
 public:
@@ -24,15 +23,9 @@ public:
         phaseOffset = std::uniform_real_distribution<float>(0.0f, twoPi)(generator);
     }
 
-    void setAmount(float samples, bool immediate)
-    {
-        ParameterSmoothing::setTarget(amount, samples, immediate);
-    }
+    void setAmount(float samples, bool immediate) { ParameterSmoothing::setTarget(amount, samples, immediate); }
 
-    void setRate(float hertz, bool immediate)
-    {
-        ParameterSmoothing::setTarget(rate, hertz, immediate);
-    }
+    void setRate(float hertz, bool immediate) { ParameterSmoothing::setTarget(rate, hertz, immediate); }
 
     void setSR(float sampleRate)
     {
@@ -44,6 +37,7 @@ public:
 
     float tick()
     {
+        // Integrate the smoothed rate in cycles per sample, then offset each line's phase.
         phase += static_cast<double>(rate.getNextValue()) / fs;
         phase -= std::floor(phase);
         return amount.getNextValue() * static_cast<float>(std::sin(twoPi * phase + phaseOffset));
@@ -54,6 +48,6 @@ private:
     float fs = 48000.0f;
     double phase = 0.0;
     float phaseOffset = 0.0f;
-    juce::SmoothedValue<float> amount { 0.0f };
-    juce::SmoothedValue<float> rate { 0.0f };
+    juce::SmoothedValue<float> amount{0.0f};
+    juce::SmoothedValue<float> rate{0.0f};
 };

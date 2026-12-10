@@ -13,106 +13,92 @@ float getMissingStateValue(const juce::RangedAudioParameter& parameter)
     // Keep the original signal path for sessions saved before these controls existed.
     if (parameter.paramID == ParameterManager::stereoBleedID)
         return 0.0f;
-    if (parameter.paramID == ParameterManager::earlyReflectionsMixID
-        || parameter.paramID == ParameterManager::lateReverbMixID)
+    if (parameter.paramID == ParameterManager::earlyReflectionsMixID ||
+        parameter.paramID == ParameterManager::lateReverbMixID)
         return 100.0f;
 
     return parameter.convertFrom0to1(parameter.getDefaultValue());
 }
 
-auto makePercentParameter(const char* id, const char* name,
-                          juce::NormalisableRange<float> range, float defaultValue, int version = 7)
+auto makePercentParameter(const char* id, const char* name, juce::NormalisableRange<float> range, float defaultValue,
+                          int version = 7)
 {
     return std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID { id, version }, name,
-        range, defaultValue,
-        juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-            [](float value, int) { return juce::String(value, 1) + " %"; }));
+        juce::ParameterID{id, version}, name, range, defaultValue,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction([](float value, int)
+                                                                          { return juce::String(value, 1) + " %"; }));
 }
 
 juce::NormalisableRange<float> makeBleedDelayRange()
 {
-    juce::NormalisableRange<float> range { 0.0f, StereoBleed::maxDelayPercent, 0.1f };
+    juce::NormalisableRange<float> range{0.0f, StereoBleed::maxDelayPercent, 0.1f};
     range.setSkewForCentre(defaultBleedDelay);
     return range;
 }
 
 juce::NormalisableRange<float> makeStageMixRange()
 {
-    juce::NormalisableRange<float> range { 0.0f, 150.0f, 0.1f };
+    juce::NormalisableRange<float> range{0.0f, 150.0f, 0.1f};
     range.setSkewForCentre(defaultStageMix);
     return range;
 }
-}
+} // namespace
 
+// Parameter IDs and version hints are part of saved sessions and AU parameter ordering.
 HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
-                         .withOutput("Output", juce::AudioChannelSet::stereo(), true))
-    , parameters (*this, nullptr, parameterStateType,
-      {
-        std::make_unique<juce::AudioParameterFloat>     (juce::ParameterID{"00-allmix",1},// {parameterID,parameterVersionHint>0: for AU}
-                                                         "Dry/Wet Mix",       // parameter name
-                                                         //min,max,increment,*skew
-                                                         juce::NormalisableRange(0.000f,1.000f,0.001f),
-                                                         0.500f,              // default value
-                                                         juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (auto x, auto) { return juce::String(x*100.0f)+" %";
-                                                        })  //lambda function parenthesis
-                                                         ), //parameter float parenthesis
-        
-        std::make_unique<juce::AudioParameterInt>       (juce::ParameterID{"de-menuitem",1},
-                                                         "Menu Item",
-                                                         1, 5, 1),
-        std::make_unique<juce::AudioParameterBool>      (juce::ParameterID{"01-prefilt",2},
-                                                         "PreFiltering",
-                                                         false),
-        std::make_unique<juce::AudioParameterFloat>     (juce::ParameterID{"02-t60",3},
-                                                         "Decay Time t60",
-                                                         juce::NormalisableRange(0.170f,10.0f,0.0001f,0.425f),
-                                                         3.200f,
-                                                         juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (auto x, auto) {
-                                                            if(x<1.0f) {return juce::String(x*1000.0f)+" ms";}
-                                                            else {return juce::String(x)+" s";}
-                                                        })
-                                                         ),
-        std::make_unique<juce::AudioParameterFloat>     (juce::ParameterID{"03-modamp",4},
-                                                         "Modulation Amt",
-                                                         juce::NormalisableRange(0.000f,20.000f,0.0001f,0.432f),
-                                                         14.30f,
-                                                         juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (auto x, auto) { return juce::String(x)+" samps";
-                                                        })
-                                                         ),
-        std::make_unique<juce::AudioParameterFloat>     (juce::ParameterID{"04-modspd",4},
-                                                         "Modulation Rate",
-                                                         juce::NormalisableRange(0.000f,2.000f,0.0001f,0.5f),
-                                                         1.470f,
-                                                         juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (auto x, auto) { return juce::String(x)+" Hz";
-                                                        })
-                                                         ),
-        std::make_unique<juce::AudioParameterFloat>     (juce::ParameterID{"05-damping",5},
-                                                         "Damping",
-                                                         juce::NormalisableRange(0.0f,10.0f,0.01f),
-                                                         8.5f,
-                                                         juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (auto x, auto) { return juce::String(x)+" atten";
-                                                        })
-                                                         ),
-        std::make_unique<juce::AudioParameterFloat>(
-            juce::ParameterID { ParameterManager::matrixRotationSpeedID, 6 },
-            "Matrix Rotation Speed",
-            juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f),
-            100.0f,
-            juce::AudioParameterFloatAttributes().withStringFromValueFunction(
-                [](float value, int) { return juce::String(value, 1) + " %"; })),
-        makePercentParameter(ParameterManager::stereoBleedID, "Stereo Bleed", { 0.0f, 50.0f, 0.1f },
-                             35.0f),
-        makePercentParameter(ParameterManager::bleedDelayID, "Bleed Delay", makeBleedDelayRange(),
-                             defaultBleedDelay),
-        makePercentParameter(ParameterManager::earlyReflectionsMixID, "Early Reflections Mix",
-                             makeStageMixRange(), defaultStageMix, 8),
-        makePercentParameter(ParameterManager::lateReverbMixID, "Late Reverb Mix",
-                             makeStageMixRange(), defaultStageMix, 9)
-      }//4th item parenthesis
-                  )//parameters parenthesis
+                         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
+      parameters(*this, nullptr, parameterStateType,
+                 {std::make_unique<juce::AudioParameterFloat>(
+                      juce::ParameterID{"00-allmix", 1}, "Dry/Wet Mix", juce::NormalisableRange(0.000f, 1.000f, 0.001f),
+                      0.500f,
+                      juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+                          [](auto x, auto) { return juce::String(x * 100.0f) + " %"; })),
+
+                  std::make_unique<juce::AudioParameterInt>(juce::ParameterID{"de-menuitem", 1}, "Menu Item", 1, 5, 1),
+                  std::make_unique<juce::AudioParameterBool>(juce::ParameterID{"01-prefilt", 2}, "PreFiltering", false),
+                  std::make_unique<juce::AudioParameterFloat>(
+                      juce::ParameterID{"02-t60", 3}, "Decay Time t60",
+                      juce::NormalisableRange(0.170f, 10.0f, 0.0001f, 0.425f), 3.200f,
+                      juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+                          [](auto x, auto)
+                          {
+                              if (x < 1.0f)
+                              {
+                                  return juce::String(x * 1000.0f) + " ms";
+                              }
+                              else
+                              {
+                                  return juce::String(x) + " s";
+                              }
+                          })),
+                  std::make_unique<juce::AudioParameterFloat>(
+                      juce::ParameterID{"03-modamp", 4}, "Modulation Amt",
+                      juce::NormalisableRange(0.000f, 20.000f, 0.0001f, 0.432f), 14.30f,
+                      juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+                          [](auto x, auto) { return juce::String(x) + " samps"; })),
+                  std::make_unique<juce::AudioParameterFloat>(
+                      juce::ParameterID{"04-modspd", 4}, "Modulation Rate",
+                      juce::NormalisableRange(0.000f, 2.000f, 0.0001f, 0.5f), 1.470f,
+                      juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+                          [](auto x, auto) { return juce::String(x) + " Hz"; })),
+                  std::make_unique<juce::AudioParameterFloat>(
+                      juce::ParameterID{"05-damping", 5}, "Damping", juce::NormalisableRange(0.0f, 10.0f, 0.01f), 8.5f,
+                      juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+                          [](auto x, auto) { return juce::String(x) + " atten"; })),
+                  std::make_unique<juce::AudioParameterFloat>(
+                      juce::ParameterID{ParameterManager::matrixRotationSpeedID, 6}, "Matrix Rotation Speed",
+                      juce::NormalisableRange<float>(0.0f, 100.0f, 0.1f), 100.0f,
+                      juce::AudioParameterFloatAttributes().withStringFromValueFunction(
+                          [](float value, int) { return juce::String(value, 1) + " %"; })),
+                  makePercentParameter(ParameterManager::stereoBleedID, "Stereo Bleed", {0.0f, 50.0f, 0.1f}, 35.0f),
+                  makePercentParameter(ParameterManager::bleedDelayID, "Bleed Delay", makeBleedDelayRange(),
+                                       defaultBleedDelay),
+                  makePercentParameter(ParameterManager::earlyReflectionsMixID, "Early Reflections Mix",
+                                       makeStageMixRange(), defaultStageMix, 8),
+                  makePercentParameter(ParameterManager::lateReverbMixID, "Late Reverb Mix", makeStageMixRange(),
+                                       defaultStageMix, 9)})
 {
     mConMan = std::make_unique<ConvolutionManager<float>>();
     for (int channel = 0; channel < 2; ++channel)
@@ -121,13 +107,11 @@ HybridrevjoAudioProcessor::HybridrevjoAudioProcessor()
         mDWM[channel] = std::make_unique<DWmixer<double>>();
     }
 
-    parameterManager = std::make_unique<ParameterManager>(
-        parameters, *mDWM[0], *mDWM[1], *mLatRev[0], *mLatRev[1], *mConMan);
+    parameterManager =
+        std::make_unique<ParameterManager>(parameters, *mDWM[0], *mDWM[1], *mLatRev[0], *mLatRev[1], *mConMan);
 }
 
-HybridrevjoAudioProcessor::~HybridrevjoAudioProcessor()
-{
-}
+HybridrevjoAudioProcessor::~HybridrevjoAudioProcessor() {}
 
 //==============================================================================
 const juce::String HybridrevjoAudioProcessor::getName() const
@@ -137,29 +121,29 @@ const juce::String HybridrevjoAudioProcessor::getName() const
 
 bool HybridrevjoAudioProcessor::acceptsMidi() const
 {
-   #if JucePlugin_WantsMidiInput
+#if JucePlugin_WantsMidiInput
     return true;
-   #else
+#else
     return false;
-   #endif
+#endif
 }
 
 bool HybridrevjoAudioProcessor::producesMidi() const
 {
-   #if JucePlugin_ProducesMidiOutput
+#if JucePlugin_ProducesMidiOutput
     return true;
-   #else
+#else
     return false;
-   #endif
+#endif
 }
 
 bool HybridrevjoAudioProcessor::isMidiEffect() const
 {
-   #if JucePlugin_IsMidiEffect
+#if JucePlugin_IsMidiEffect
     return true;
-   #else
+#else
     return false;
-   #endif
+#endif
 }
 
 double HybridrevjoAudioProcessor::getTailLengthSeconds() const
@@ -179,7 +163,7 @@ int HybridrevjoAudioProcessor::getCurrentProgram()
     return defaultProgram;
 }
 
-void HybridrevjoAudioProcessor::setCurrentProgram (int index)
+void HybridrevjoAudioProcessor::setCurrentProgram(int index)
 {
     if (index != defaultProgram)
         return;
@@ -192,22 +176,20 @@ void HybridrevjoAudioProcessor::setCurrentProgram (int index)
     }
 }
 
-const juce::String HybridrevjoAudioProcessor::getProgramName (int index)
+const juce::String HybridrevjoAudioProcessor::getProgramName(int index)
 {
     return index == defaultProgram ? juce::String("Default") : juce::String();
 }
 
-void HybridrevjoAudioProcessor::changeProgramName (int index, const juce::String& newName)
-{
-}
+void HybridrevjoAudioProcessor::changeProgramName(int index, const juce::String& newName) {}
 
 //==============================================================================
-void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+void HybridrevjoAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
     const auto blockSize = juce::jmax(1, samplesPerBlock);
     drySamples.setSize(2, blockSize);
     reverbMeters.prepare(sampleRate, getTotalNumOutputChannels());
-    lateBypassSamples.setSize(2, blockSize);
+    lateSamples.setSize(2, blockSize);
     roomFadeHalfSamples = juce::jmax(1, juce::roundToInt(sampleRate * ParameterSmoothing::seconds * 0.5));
     roomWetGain.reset(roomFadeHalfSamples);
     roomWetGain.setCurrentAndTargetValue(1.0f);
@@ -236,8 +218,12 @@ void HybridrevjoAudioProcessor::prepareToPlay (double sampleRate, int samplesPer
 
 void HybridrevjoAudioProcessor::releaseResources()
 {
-    drySamples.setSize(0, 0);
-    lateBypassSamples.setSize(0, 0);
+    drySamples = juce::AudioBuffer<float>();
+    lateSamples = juce::AudioBuffer<float>();
+    stereoBleed.releaseResources();
+    for (auto& late : mLatRev)
+        late->releaseResources();
+    mConMan->releaseResources();
     reverbMeters.reset();
 }
 
@@ -245,9 +231,9 @@ bool HybridrevjoAudioProcessor::isBusesLayoutSupported(const BusesLayout& layout
 {
     const auto input = layouts.getMainInputChannelSet();
     const auto output = layouts.getMainOutputChannelSet();
-    return (input == juce::AudioChannelSet::mono() && output == juce::AudioChannelSet::mono())
-        || ((input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo())
-            && output == juce::AudioChannelSet::stereo());
+    return (input == juce::AudioChannelSet::mono() && output == juce::AudioChannelSet::mono()) ||
+           ((input == juce::AudioChannelSet::mono() || input == juce::AudioChannelSet::stereo()) &&
+            output == juce::AudioChannelSet::stereo());
 }
 
 void HybridrevjoAudioProcessor::updateRoomTransition(float bleedDelayPercent)
@@ -287,6 +273,7 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         return;
     }
 
+    // Apply one set of host parameter targets per callback. DSP smoothers advance as samples are rendered.
     parameterManager->applyParametersToDSP();
     const auto earlyMix = parameterManager->getEarlyReflectionsMix();
     for (auto& mixer : earlyReflectionsMix)
@@ -301,11 +288,13 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
     for (int offset = 0; offset < buffer.getNumSamples();)
     {
         updateRoomTransition(bleedDelayPercent);
+        // Split at scratch capacity, RMS window boundaries, and the silent point of a room transition.
         auto count = juce::jmin(blockSize, buffer.getNumSamples() - offset);
         if (meter)
             count = juce::jmin(count, reverbMeters.samplesRemaining());
         if (roomFadeRemaining > 0)
             count = juce::jmin(count, roomFadeRemaining);
+        // Preserve the original input for both mix stages before overwriting the host buffer.
         for (int channel = 0; channel < inputChannels; ++channel)
             drySamples.copyFrom(channel, 0, buffer, channel, offset, count);
 
@@ -316,6 +305,10 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
         auto wetChunk = wet.getSubBlock(offset, count);
         mConMan->processBlock(wetChunk);
 
+        auto lateChunk =
+            juce::dsp::AudioBlock<float>(lateSamples).getSubsetChannelBlock(0, outputChannels).getSubBlock(0, count);
+
+        // Keep the early-stage mix in the host buffer and render the late branch directly into scratch.
         for (int channel = 0; channel < outputChannels; ++channel)
         {
             const auto* dry = drySamples.getReadPointer(inputChannels == 1 ? 0 : channel);
@@ -323,28 +316,31 @@ void HybridrevjoAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, j
             if (meter)
             {
                 auto& accumulator = reverbMeters.accumulator(channel);
-                auto gain = earlyReflectionsMix[channel].wetGainSmoother();
-                for (int i = 0; i < count; ++i)
-                    accumulator.add(ReverbMeterState::early, early[i] * gain.getNextValue());
+                earlyReflectionsMix[channel].processBuffer(dry, early, count, [&accumulator](double wetSample)
+                                                           { accumulator.add(ReverbMeterState::early, wetSample); });
             }
-            earlyReflectionsMix[channel].processBuffer(dry, early, count);
-            lateBypassSamples.copyFrom(channel, 0, early, count);
-            if (meter)
-                mLatRev[channel]->processMeteredBuffer(early, count, reverbMeters.accumulator(channel),
-                                                      lateReverbMix[channel].wetGainSmoother());
             else
-                mLatRev[channel]->processBuffer(early, count);
+                earlyReflectionsMix[channel].processBuffer(dry, early, count);
+            auto* late = lateChunk.getChannelPointer(channel);
+            if (meter)
+                mLatRev[channel]->processMeteredBuffer(early, late, count, reverbMeters.accumulator(channel),
+                                                       lateReverbMix[channel].wetGainSmoother());
+            else
+                mLatRev[channel]->processBuffer(early, late, count);
         }
         if (meter)
             reverbMeters.finishChunk(count, outputChannels);
 
         if (outputChannels == 2)
-            stereoBleed.process(wetChunk, bleedGain,
+            stereoBleed.process(lateChunk, bleedGain,
                                 stereoBleed.delayInSamples(mConMan->getActiveRT60Seconds(), bleedDelayPercent));
 
+        // Crossfeed belongs to the late branch. Sum that branch with the early-stage bypass in place.
         for (int channel = 0; channel < outputChannels; ++channel)
-            lateReverbMix[channel].processBuffer(lateBypassSamples.getReadPointer(channel),
-                                               wetChunk.getChannelPointer(channel), count);
+        {
+            auto* early = wetChunk.getChannelPointer(channel);
+            lateReverbMix[channel].processBuffer(early, lateChunk.getChannelPointer(channel), early, count);
+        }
 
         if (roomFadeRemaining > 0)
         {
@@ -369,19 +365,18 @@ bool HybridrevjoAudioProcessor::hasEditor() const
 
 juce::AudioProcessorEditor* HybridrevjoAudioProcessor::createEditor()
 {
-    return new HybridrevjoAudioProcessorEditor (*this, parameters);
+    return new HybridrevjoAudioProcessorEditor(*this, parameters);
 }
 
 //==============================================================================
-void HybridrevjoAudioProcessor::getStateInformation (juce::MemoryBlock& destData)
+void HybridrevjoAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
-    std::unique_ptr<juce::XmlElement> xml (state.createXml());
-    copyXmlToBinary (*xml, destData);
-    //DBG("SAVED STATE INFO IN" << "..." << "! ");
+    std::unique_ptr<juce::XmlElement> xml(state.createXml());
+    copyXmlToBinary(*xml, destData);
 }
 
-void HybridrevjoAudioProcessor::setStateInformation (const void* data, int sizeInBytes)
+void HybridrevjoAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     if (const auto xml = getXmlFromBinary(data, sizeInBytes))
         if (xml->hasTagName(parameterStateType))

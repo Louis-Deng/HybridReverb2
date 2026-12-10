@@ -1,21 +1,14 @@
 #include "ParameterManager.h"
 
-ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state,
-                                   DWmixer<double>& mixerLeft, DWmixer<double>& mixerRight,
-                                   LateReverbManager<double>& lateLeft, LateReverbManager<double>& lateRight,
-                                   ConvolutionManager<float>& convolutionToUse)
-    : mixers { &mixerLeft, &mixerRight },
-      lateReverbs { &lateLeft, &lateRight },
-      convolution(convolutionToUse),
-      mix(state.getRawParameterValue("00-allmix")),
-      room(state.getRawParameterValue("de-menuitem")),
-      decay(state.getRawParameterValue("02-t60")),
-      modulationAmount(state.getRawParameterValue("03-modamp")),
-      modulationRate(state.getRawParameterValue("04-modspd")),
-      damping(state.getRawParameterValue("05-damping")),
+ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state, DWmixer<double>& mixerLeft,
+                                   DWmixer<double>& mixerRight, LateReverbManager<double>& lateLeft,
+                                   LateReverbManager<double>& lateRight, ConvolutionManager<float>& convolutionToUse)
+    : mixers{&mixerLeft, &mixerRight}, lateReverbs{&lateLeft, &lateRight}, convolution(convolutionToUse),
+      mix(state.getRawParameterValue("00-allmix")), room(state.getRawParameterValue("de-menuitem")),
+      decay(state.getRawParameterValue("02-t60")), modulationAmount(state.getRawParameterValue("03-modamp")),
+      modulationRate(state.getRawParameterValue("04-modspd")), damping(state.getRawParameterValue("05-damping")),
       matrixRotationSpeed(state.getRawParameterValue(matrixRotationSpeedID)),
-      stereoBleed(state.getRawParameterValue(stereoBleedID)),
-      bleedDelay(state.getRawParameterValue(bleedDelayID)),
+      stereoBleed(state.getRawParameterValue(stereoBleedID)), bleedDelay(state.getRawParameterValue(bleedDelayID)),
       earlyReflectionsMix(state.getRawParameterValue(earlyReflectionsMixID)),
       lateReverbMix(state.getRawParameterValue(lateReverbMixID))
 {
@@ -23,15 +16,14 @@ ParameterManager::ParameterManager(juce::AudioProcessorValueTreeState& state,
 
 void ParameterManager::applyParametersToDSP(bool force)
 {
-    const Values current {
-        mix->load(std::memory_order_relaxed),
-        static_cast<int>(room->load(std::memory_order_relaxed)),
-        static_cast<float>(getDecayTime()),
-        modulationAmount->load(std::memory_order_relaxed),
-        modulationRate->load(std::memory_order_relaxed),
-        damping->load(std::memory_order_relaxed),
-        matrixRotationSpeed->load(std::memory_order_relaxed)
-    };
+    // Read host atomics at block boundaries and update only targets that changed.
+    const Values current{mix->load(std::memory_order_relaxed),
+                         static_cast<int>(room->load(std::memory_order_relaxed)),
+                         static_cast<float>(getDecayTime()),
+                         modulationAmount->load(std::memory_order_relaxed),
+                         modulationRate->load(std::memory_order_relaxed),
+                         damping->load(std::memory_order_relaxed),
+                         matrixRotationSpeed->load(std::memory_order_relaxed)};
 
     for (int channel = 0; channel < 2; ++channel)
     {

@@ -4,22 +4,22 @@
 
 namespace ReverbPalette
 {
-inline const juce::Colour background { 0xff171b1c };
-inline const juce::Colour card       { 0xff222829 };
-inline const juce::Colour panel     { 0xff111718 };
-inline const juce::Colour track     { 0xff343e3f };
-inline const juce::Colour text      { 0xffeaf0ee };
-inline const juce::Colour muted     { 0xffa6b6b2 };
-inline const juce::Colour early     { 0xff63d4bc };
-inline const juce::Colour comb      { 0xff77bfeb };
-inline const juce::Colour matrix    { 0xffefb36e };
-inline const juce::Colour allPass   { 0xffb9a2f5 };
+inline const juce::Colour background{0xff171b1c};
+inline const juce::Colour card{0xff222829};
+inline const juce::Colour panel{0xff111718};
+inline const juce::Colour track{0xff343e3f};
+inline const juce::Colour text{0xffeaf0ee};
+inline const juce::Colour muted{0xffa6b6b2};
+inline const juce::Colour early{0xff63d4bc};
+inline const juce::Colour comb{0xff77bfeb};
+inline const juce::Colour matrix{0xffefb36e};
+inline const juce::Colour allPass{0xffb9a2f5};
 
 inline juce::Font font(float height = 13.0f)
 {
     return juce::Font(juce::FontOptions(height));
 }
-}
+} // namespace ReverbPalette
 
 class ReverbMeterPanel final : public juce::Component, private juce::Timer
 {
@@ -38,20 +38,31 @@ public:
         addAndMakeVisible(view);
     }
 
-    ~ReverbMeterPanel() override
+    ~ReverbMeterPanel() override { setActive(false); }
+
+    void setActive(bool showing)
     {
-        stopTimer();
+        if (showing == active)
+            return;
+        active = showing;
         if (active)
+        {
+            lastRevision = meters.frameRevision();
+            previousFrame = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+            lastAudioFrame = previousFrame - 1.0;
+            meters.setVisible(true);
+            startTimerHz(30);
+        }
+        else
+        {
+            stopTimer();
             meters.setVisible(false);
+            levels = {};
+            combined = {};
+        }
     }
 
-    void visibilityChanged() override { updateVisibility(); }
-    void parentHierarchyChanged() override { updateVisibility(); }
-
-    void resized() override
-    {
-        view.setBounds(getWidth() - 105, 6, 97, 25);
-    }
+    void resized() override { view.setBounds(getWidth() - 105, 6, 97, 25); }
 
     void paint(juce::Graphics& g) override
     {
@@ -133,8 +144,8 @@ private:
         bool update(float power, bool muted, double now, double previous)
         {
             const auto old = db;
-            const auto next = std::isfinite(power) && power > 0.0f
-                ? juce::jmax(floorDb, 10.0f * std::log10(power)) : floorDb;
+            const auto next =
+                std::isfinite(power) && power > 0.0f ? juce::jmax(floorDb, 10.0f * std::log10(power)) : floorDb;
             if (muted)
             {
                 db = floorDb;
@@ -153,26 +164,6 @@ private:
             return db != old;
         }
     };
-
-    void updateVisibility()
-    {
-        const bool showing = isShowing();
-        if (showing == active)
-            return;
-        active = showing;
-        meters.setVisible(active);
-        if (active)
-        {
-            previousFrame = lastAudioFrame = juce::Time::getMillisecondCounterHiRes() / 1000.0;
-            startTimerHz(30);
-        }
-        else
-        {
-            stopTimer();
-            levels = {};
-            combined = {};
-        }
-    }
 
     void timerCallback() override
     {
@@ -201,7 +192,7 @@ private:
         }
         previousFrame = now;
         if (changed)
-            repaint();
+            repaint(getLocalBounds().withTrimmedTop(53).withTrimmedBottom(5));
     }
 
     static float fraction(float db) { return juce::jlimit(0.0f, 1.0f, (db - floorDb) / -floorDb); }
@@ -219,8 +210,8 @@ private:
         if (alpha <= 0.0f || box.isEmpty())
             return;
         juce::Graphics::ScopedSaveState scope(g);
-        g.addTransform(juce::AffineTransform::scale(box.getWidth(), box.getHeight())
-                           .translated(box.getX(), box.getY()));
+        g.addTransform(
+            juce::AffineTransform::scale(box.getWidth(), box.getHeight()).translated(box.getX(), box.getY()));
         const auto tint = colour.withAlpha(alpha);
         juce::ColourGradient gradient(tint, 0.5f, 0.5f, tint.withAlpha(0.0f), 1.0f, 0.5f, true);
         gradient.addColour(0.52, tint.withMultipliedAlpha(0.66f));
@@ -228,25 +219,24 @@ private:
         g.fillEllipse(0.0f, 0.0f, 1.0f, 1.0f);
     }
 
-    static void drawBar(juce::Graphics& g, juce::Rectangle<float> track, float db,
-                        juce::Colour colour, bool vertical)
+    static void drawBar(juce::Graphics& g, juce::Rectangle<float> track, float db, juce::Colour colour, bool vertical)
     {
         g.setColour(ReverbPalette::track);
         g.fillRoundedRectangle(track, 2.0f);
         g.setColour(db > 0.0f ? juce::Colour(0xffff8f85) : colour);
         const auto level = fraction(db);
         g.fillRoundedRectangle(vertical ? track.removeFromBottom(track.getHeight() * level)
-                                        : track.removeFromLeft(track.getWidth() * level), 2.0f);
+                                        : track.removeFromLeft(track.getWidth() * level),
+                               2.0f);
     }
 
-    void drawVertical(juce::Graphics& g, juce::Rectangle<float> box, int tap,
-                      juce::Colour colour, bool showGlow) const
+    void drawVertical(juce::Graphics& g, juce::Rectangle<float> box, int tap, juce::Colour colour, bool showGlow) const
     {
         if (showGlow)
         {
             const auto level = fraction(combined[tap].db);
-            drawGlow(g, box.withSizeKeepingCentre(box.getWidth() * 2.1f, box.getHeight() * level * 1.65f),
-                     colour, 0.55f * std::sqrt(level));
+            drawGlow(g, box.withSizeKeepingCentre(box.getWidth() * 2.1f, box.getHeight() * level * 1.65f), colour,
+                     0.55f * std::sqrt(level));
             return;
         }
 
@@ -255,18 +245,18 @@ private:
         const auto trackWidth = juce::jmin(12.0f, box.getWidth() / channelCount - 2.0f);
         auto tracks = box.withSizeKeepingCentre(channelCount * (trackWidth + 2.0f), box.getHeight());
         for (int channel = 0; channel < channelCount; ++channel)
-            drawBar(g, tracks.removeFromLeft(trackWidth + 2.0f).withTrimmedRight(2.0f),
-                    levels[channel][tap].db, colour, true);
+            drawBar(g, tracks.removeFromLeft(trackWidth + 2.0f).withTrimmedRight(2.0f), levels[channel][tap].db, colour,
+                    true);
         const auto caption = tap >= ReverbMeterState::firstAllPass
-            ? juce::String(tap - ReverbMeterState::firstAllPass + 1)
-            : (channelCount == 2 ? juce::String("L  R") : juce::String("Mono"));
+                                 ? juce::String(tap - ReverbMeterState::firstAllPass + 1)
+                                 : (channelCount == 2 ? juce::String("L  R") : juce::String("Mono"));
         label(g, caption, bottom, juce::Justification::centred);
     }
 
     ReverbMeterState& meters;
-    juce::TextButton view { "Glow graph" };
-    std::array<std::array<Envelope, ReverbMeterState::tapCount>, ReverbMeterState::maxChannels> levels {};
-    std::array<Envelope, ReverbMeterState::tapCount> combined {};
+    juce::TextButton view{"Glow graph"};
+    std::array<std::array<Envelope, ReverbMeterState::tapCount>, ReverbMeterState::maxChannels> levels{};
+    std::array<Envelope, ReverbMeterState::tapCount> combined{};
     double previousFrame = 0.0, lastAudioFrame = 0.0;
     unsigned lastRevision = 0;
     int channelCount = 2;
