@@ -54,6 +54,11 @@ juce::Rectangle<int> mixBounds(juce::Rectangle<float> panel)
         .withCentre({panel.getRight() - 45.5f, frameTop})
         .toNearestInt();
 }
+
+juce::Rectangle<int> mixCaptionBounds(juce::Rectangle<int> dial)
+{
+    return {dial.getRight(), dial.getCentreY() - 7, 28, 14};
+}
 } // namespace
 
 void HybridrevjoAudioProcessorEditor::RotaryControl::setCaption(juce::Label& label, juce::String text)
@@ -323,7 +328,11 @@ void HybridrevjoAudioProcessorEditor::paint(juce::Graphics& g)
             juce::Graphics::ScopedSaveState clip(g);
             g.excludeClipRegion(heading.expanded(4.0f, 0.0f).getSmallestIntegerContainer());
             if (hasMix)
-                g.excludeClipRegion(mixBounds(headerBounds).expanded(1, 0));
+            {
+                const auto dial = mixBounds(headerBounds);
+                g.excludeClipRegion(dial.expanded(1, 0));
+                g.excludeClipRegion(mixCaptionBounds(dial));
+            }
             g.setColour(juce::Colours::white.withAlpha(0.8f));
             g.strokePath(outline, juce::PathStrokeType(1.0f));
         }
@@ -358,7 +367,10 @@ void HybridrevjoAudioProcessorEditor::resized()
     {
         const auto dial = mixBounds(bounds);
         mix.slider.setBounds(dial);
-        mix.caption.setBounds(dial.expanded(12, 0).withY(dial.getBottom()).withHeight(16));
+        mix.caption.setFont(palette::font(11.0f));
+        mix.caption.setBorderSize({1, 2, 1, 2});
+        mix.caption.setJustificationType(juce::Justification::centredLeft);
+        mix.caption.setBounds(mixCaptionBounds(dial));
     };
     placeMix(earlyMix, early);
     placeMix(lateMix, topPanel(2, 3));

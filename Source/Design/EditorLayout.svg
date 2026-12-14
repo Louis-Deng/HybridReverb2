@@ -92,8 +92,9 @@ svg[data-show-grid="true"] #clearance-guides { display: inline; }
 <path d="M 139.97,72.92 A 12 12 0 1 1 156.03,72.92" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
 <path d="M 139.97,72.92 A 12 12 0 1 1 159.71,61.36" fill="none" stroke="#63d4bc" stroke-width="2.7" stroke-linecap="round"/>
 <path d="M150.81,63.37 L155.14,62.39" stroke="#63d4bc" stroke-width="2"/>
-<text class="control-name" x="148" y="91.5" font-size="10" fill="#63d4bc" text-anchor="middle">Mix</text>
-<text class="control-value" visibility="hidden" x="148" y="91.5" font-size="10" fill="#a6b6b2" text-anchor="middle">100 %</text>
+<rect x="163" y="57" width="28" height="14" fill="#171b1c"/>
+<text class="control-name" x="166" y="67.75" font-size="10" fill="#63d4bc" text-anchor="start">Mix</text>
+<text class="control-value" visibility="hidden" x="166" y="67.75" font-size="10" fill="#a6b6b2" text-anchor="start">100 %</text>
 </g>
 <g id="room-options" transform="translate(0 5)" role="radiogroup" aria-label="Room impulse response">
   <g role="radio" aria-checked="true" aria-label="Aula Carolina, RT60 7.08 seconds">
@@ -143,8 +144,9 @@ V87.5 Q252.7 80.5 259.7 80.5 Z" fill="#222829" stroke="#d3d6d6"/>
 <path d="M 431.97,72.92 A 12 12 0 1 1 448.03,72.92" fill="none" stroke="#343e3f" stroke-width="2.7" stroke-linecap="round"/>
 <path d="M 431.97,72.92 A 12 12 0 1 1 451.71,61.36" fill="none" stroke="#b9a2f5" stroke-width="2.7" stroke-linecap="round"/>
 <path d="M442.81,63.37 L447.14,62.39" stroke="#b9a2f5" stroke-width="2"/>
-<text class="control-name" x="440" y="91.5" font-size="10" fill="#b9a2f5" text-anchor="middle">Mix</text>
-<text class="control-value" visibility="hidden" x="440" y="91.5" font-size="10" fill="#a6b6b2" text-anchor="middle">100 %</text>
+<rect x="455" y="57" width="28" height="14" fill="#171b1c"/>
+<text class="control-name" x="458" y="67.75" font-size="10" fill="#b9a2f5" text-anchor="start">Mix</text>
+<text class="control-value" visibility="hidden" x="458" y="67.75" font-size="10" fill="#a6b6b2" text-anchor="start">100 %</text>
 </g>
 <g id="late-reverb-knob-grid">
 <g id="decay-time-knob" transform="translate(307.5 155.3)" class="control rotary-control" tabindex="0" aria-label="Decay Time">
